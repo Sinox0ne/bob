@@ -1217,3 +1217,8 @@ body.acc-pink { --cyan: #f472b6; --violet: #8b5cf6; }
 body.acc-blau { --cyan: #60a5fa; --violet: #6366f1; }
 /* Leiste unten: so viele Spalten wie sichtbare Bereiche */
 @media (max-width: 899px) { .tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; } }
+
+/* Rückfragen liegen immer über dem Fenster, aus dem sie kommen (sonst unsichtbar dahinter) */
+#sheet { z-index: 25; }
+#modal { z-index: 26; }
+#mText { max-height: 45vh; overflow-y: auto; overflow-wrap: anywhere; }

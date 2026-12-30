@@ -298,7 +298,7 @@ if [ $NEU = 1 ] || [ "$MODE" = --probe ] || ! grep -q "^ACCENT=" "$DATA/admin.en
 fi
 if [ $NEU = 1 ] || [ "$MODE" = --probe ]; then
   NAME="$(sauber "$(frage "Gefunden: Grafikkarte $GPU · Akku $AKKU\n\nWie soll dieser PC in bob heißen?" "$(hostname)")")"
-  STD="$HOME"; for d in "/media/$ME" /DATA; do [ ! -d "$d" ] || STD="$STD,$d"; done
+  STD="$HOME,/media/$ME"; [ ! -d /DATA ] || STD="$STD,/DATA"      # /media/… auch, wenn noch keine Platte eingebunden ist
   if an files; then ORDNER="$(sauber "$(frage "Welche Ordner soll der Dateimanager zeigen?\n(mehrere mit Komma trennen)" "$STD")")"; else ORDNER="$STD"; fi
   if an jellyfin && [ $JFDA = 1 ]; then
     JFURL="$(sauber "$(frage "Jellyfin ist schon installiert.\n\nAdresse von Jellyfin:" "http://127.0.0.1:8096")")"
@@ -366,6 +366,8 @@ DRIVE_EXCLUDE=^/(boot|snap|var/lib/docker|run|proc|sys)
 PROTECTED_CONTAINERS=${SCHUTZ#,}
 FILE_ROOTS=$ORDNER
 SEARCH_ROOTS=$ORDNER
+# 1 = Platten unter /media/$ME sind immer freigegeben, auch neue. 0 = nur die Ordner oben
+NEW_DRIVES=$(case ",${ORDNER//, /,}," in *",/media/$ME,"*|*",/media/$ME/,"*) echo 1;; *) echo 0;; esac)
 JELLYFIN_URL=${JFURL:-http://127.0.0.1:8096}
 JELLYFIN_API_KEY=$JFKEY
 SESSION_HOURS=12

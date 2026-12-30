@@ -52,6 +52,7 @@ USER, HOME = owner()
 HOST = os.uname().nodename
 
 SOURCE_PREFIXES = ("/home/", "/DATA/", "/media/", "/var/lib/casaos/", "/etc/", "/opt/", "/srv/", "/var/lib/docker/volumes/")
+RESTORE_PREFIXES = ("/media/", "/mnt/", "/DATA/")
 LOCAL_REPO_PREFIXES = ("/media/", "/mnt/", "/DATA/")
 REMOTE_REPO_RE = re.compile(r"^(sftp|rest|s3|b2|azure|gs|swift|rclone):\S+$")
 ENV_KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
@@ -626,17 +627,23 @@ def cmd_restore(nr, snap, dest, include=None):
     if not SNAP_RE.match(snap or ""):
         sys.exit("Ungültige Sicherung")
     dest = os.path.normpath(dest or "")
-    if ".." in dest.split("/") or not dest.startswith(("/media/", "/DATA/")):
-        sys.exit("Wiederherstellen nur nach /media/… oder /DATA/…")
+    if ".." in dest.split("/") or not (dest + "/").startswith(RESTORE_PREFIXES) or dest in ("/media", "/mnt"):
+        sys.exit("Wiederherstellen nur nach /media/…, /mnt/… oder /DATA")
+    if include and (".." in include.split("/") or not include.startswith("/")):
+        sys.exit("Ungültiger Pfad")
     folder = Path(dest) / f"Wiederherstellung_{snap}_{datetime.datetime.now():%Y-%m-%d_%H%M}"
     folder.mkdir(parents=True)
+    u = pwd.getpwnam(USER)
+    os.chown(folder, u.pw_uid, u.pw_gid)
     args = ["restore", snap, "--target", str(folder)]
     if include:
-        if ".." in include.split("/") or not include.startswith("/"):
-            sys.exit("Ungültiger Pfad")
         args += ["--include", include]
     say(f"Stelle {snap} wieder her nach {folder} …")
     p = restic(t, *args, capture=False, timeout=24 * 3600)
+    if not any(folder.iterdir()):
+        folder.rmdir()
+        sys.exit(f"Nichts wiederhergestellt: „{include}“ gibt es in dieser Sicherung nicht." if include and p.returncode == 0
+                 else "Nichts wiederhergestellt.")
     if p.returncode == 0:
         say(f"✓ Fertig. Die Dateien liegen in: {folder}")
         say("  (Originale wurden NICHT überschrieben – bei Bedarf von dort zurückkopieren.)")

@@ -158,6 +158,7 @@ function setTab(tab) {
   }
   if (tab === "files") requestAnimationFrame(setTopH);
   if (tab === "files" && (!state.files || state.fPending)) { loadFiles(state.fPending); state.fPending = null; }
+  else if (tab === "files") refreshDrives();
   window.scrollTo({ top: 0 });
   try { localStorage.setItem("nma_tab", tab); } catch { /* egal */ }
 }
@@ -214,6 +215,9 @@ async function loadStats() {
   try { s = await api("/api/stats"); } catch { return; }
   if (!s.hostname) return;
   state.stats = s;
+  const mounts = (s.drives || []).map((d) => d.mount).join("|");
+  if (state.mounts !== undefined && state.mounts !== mounts && state.tab === "files") refreshDrives();
+  state.mounts = mounts;
   $("#hostname").textContent = s.display_name || s.hostname;
   $("#hostname").title = s.hostname;
   $("#hostMeta").textContent = `${s.display_name || s.hostname} · ${s.battery ? `Akku ${s.battery.pct} %${s.battery.status === "Charging" ? " (lädt)" : ""} · ` : ""}up ${uptime(s.uptime)} · load ${s.load.map((l) => de(l, 2)).join(" ")} · ${s.kernel}`;
@@ -814,6 +818,14 @@ function driveOf(path) {
 async function loadDrives() {
   if (areaOff("files")) return;
   try { state.drives = (await api("/api/files/drives")).drives; } catch { /* egal */ }
+}
+
+// Platte dazugekommen oder weg → Laufwerke neu holen, ohne den geöffneten Ordner anzufassen
+async function refreshDrives() {
+  const key = () => state.drives.map((d) => d.path).join("|"), before = key();
+  await loadDrives();
+  if (!state.files || key() === before) return;
+  if (state.files.pc) renderFiles(); else { renderSide(); renderCrumbs(); }
 }
 
 // path leer/null = „Dieser PC“
@@ -3070,7 +3082,7 @@ $("#snapList").addEventListener("click", async (e) => {
       text: `Gesicherte Ordner:\n${snap.paths.join("\n")}\n\nVollständigen Pfad eingeben, z. B. ${state.stats?.home || ""}/vaultwarden/data` });
     if (include === null) return;
   }
-  const repo = state.backup.config.targets[0]?.repo || "";
+  const repo = state.backup.config.targets[state.snapTarget]?.repo || "";
   const defDest = repo.startsWith("/media/") ? repo.split("/").slice(0, 4).join("/") : "/DATA";
   const dest = await ask({ title: "Wohin wiederherstellen?", input: defDest, ok: "wiederherstellen",
     text: "Es wird ein NEUER Ordner „Wiederherstellung_…“ angelegt – deine aktuellen Dateien werden nicht überschrieben. Danach kannst du im Tab „Dateien“ zurückkopieren, was du brauchst." });

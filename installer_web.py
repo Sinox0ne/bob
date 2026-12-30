@@ -63,7 +63,7 @@ def info():
     miss = {} if docker else dict.fromkeys(("docker", "downloads", "find", "sort"), "Docker ist hier nicht installiert")
     if not shutil.which("nvidia-smi"):
         miss["shrink"] = "braucht eine Nvidia-Grafikkarte"
-    std = [str(HOME), *(d for d in (f"/media/{HOME.name}", "/DATA") if os.path.isdir(d))]
+    std = [str(HOME), f"/media/{HOME.name}", *(d for d in ("/DATA",) if os.path.isdir(d))]     # /media/… auch, wenn noch keine Platte da ist
     cont = E("CONT")
     return {"demo": DEMO, "neu": neu, "host": socket.gethostname(), "user": HOME.name, "home": str(HOME), "os": os_name, "cpu": cpu,
             "ram": ram, "gpu": E("GPU"), "akku": E("AKKU") == "ja", "docker": docker,

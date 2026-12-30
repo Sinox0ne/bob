@@ -73,6 +73,7 @@ def load_env():
         "SESSION_HOURS": "12",
         "DISPLAY_NAME": "",
         "FILE_ROOTS": f"/media/{getpass.getuser()},/DATA",
+        "NEW_DRIVES": "1",       # 1 = Platten unter /media/<benutzer> sind immer für „Dateien“ und die Suche freigegeben (auch neue)
         "MEDIA_ROOT": f"/media/{getpass.getuser()}",
         "ACCENT": "",            # Farbe der Oberfläche: leer/tuerkis, gruen, orange, pink, blau
         "ELEVATE_MINUTES": "10",
@@ -1278,8 +1279,16 @@ class Jobs:
 
 # ---------------------------------------------------------------- Dateien
 
-FILE_ROOTS = [Path(os.path.realpath(p.strip())) for p in CFG["FILE_ROOTS"].split(",")
-              if p.strip() and Path(p.strip()).is_dir()]
+def shared_roots(value, base=None):
+    """Freigaben aus der Einstellung (nur vorhandene Ordner). Dazu der Ort, an dem Platten eingebunden werden – auch wenn es
+    ihn beim Start noch nicht gibt, sonst fehlt die erste neue Platte."""
+    roots = [Path(os.path.realpath(p.strip())) for p in value.split(",") if p.strip() and Path(p.strip()).is_dir()]
+    if CFG["NEW_DRIVES"] != "0":
+        roots.append(Path(os.path.realpath(base or f"/media/{getpass.getuser()}")))
+    return list(dict.fromkeys(roots))
+
+
+FILE_ROOTS = shared_roots(CFG["FILE_ROOTS"])
 BLOCKED = [Path(os.path.realpath(DATA)), Path(os.path.realpath(Path.home() / ".ssh"))]
 CHUNK_MAX = 128 * 1024 * 1024
 INLINE_TYPES = ("image/", "video/", "audio/", "application/pdf", "text/plain")
@@ -1412,7 +1421,12 @@ def fs_drives():
     for r in FILE_ROOTS[::-1]:
         if r in seen or any(inside(Path(d["path"]), r) for d in out):
             continue
-        du = shutil.disk_usage(r)
+        try:
+            if r.parent == Path("/media") and not any(r.iterdir()):
+                continue                    # noch keine Platte eingebunden
+            du = shutil.disk_usage(r)
+        except OSError:
+            continue
         out.insert(0, {"path": str(r), "name": r.name or str(r), "total": du.total, "free": du.free, "folder": True})
     return out
 
@@ -2859,7 +2873,8 @@ def main():
     global NOTIFY, HISTORY, SEARCH, INVENTORY, SERVICES
     NOTIFY = Notifier(DATA / "notify.json")
     HISTORY = History(DATA / "history.db")
-    roots = [r for r in (Path(x.strip()) for x in CFG["SEARCH_ROOTS"].split(",") if x.strip()) if r.is_dir()]
+    roots = shared_roots(CFG["SEARCH_ROOTS"])
+    roots = [r for r in roots if not any(r != o and inside(r, o) for o in roots)]     # nichts doppelt durchsuchen
     INVENTORY = Inventory(DATA / "inventar")
     SEARCH = SearchIndex(roots, DATA / "search-index.gz", on_built=write_inventory)
     threading.Thread(target=SEARCH.loop, daemon=True).start()
