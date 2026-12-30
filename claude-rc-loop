@@ -1,0 +1,10 @@
+#!/bin/bash
+# Claude Remote Control dauerhaft: wartet aufs Netz, startet nach Abbruch neu.
+NAME="$1"
+while true; do
+  for i in $(seq 1 60); do getent hosts api.anthropic.com >/dev/null && break; echo "Warte auf Netz ($i)…"; sleep 5; done
+  echo "=== $(date '+%d.%m. %H:%M:%S') Starte Claude Remote Control: $NAME"
+  "$HOME/.local/bin/claude" remote-control --name "$NAME" --spawn=same-dir
+  echo "=== $(date '+%d.%m. %H:%M:%S') Claude beendet (Code $?) – neuer Versuch in 20 s"
+  sleep 20
+done

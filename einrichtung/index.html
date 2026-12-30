@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>bob einrichten</title><link rel="icon" href="/icon.svg">
+<style>
+:root{--bg:#0b0e17;--bg2:#111527;--card:rgba(255,255,255,.035);--line:rgba(255,255,255,.08);--text:#e8ecf6;--dim:#98a1ba;--green:#34d399;--yellow:#fbbf24;--red:#fb7185;
+--a:#22d3ee;--b:#8b5cf6;--out:cubic-bezier(.23,1,.32,1);color-scheme:dark}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+html,body{height:100%}body{background:var(--bg);color:var(--text);font:16px/1.5 Inter,"Ubuntu Sans",Ubuntu,system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;text-align:left}
+svg.i{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.bg{position:fixed;inset:0;overflow:hidden;z-index:-1}.bg i{position:absolute;width:70vmax;height:70vmax;border-radius:50%;opacity:.2}
+.bg i:nth-child(1){background:radial-gradient(closest-side,var(--a),transparent);left:-25vmax;top:-35vmax;animation:w1 26s ease-in-out infinite alternate}
+.bg i:nth-child(2){background:radial-gradient(closest-side,var(--b),transparent);right:-28vmax;bottom:-36vmax;animation:w2 32s ease-in-out infinite alternate}
+@keyframes w1{to{transform:translate(14vmax,10vmax) scale(1.12)}}@keyframes w2{to{transform:translate(-12vmax,-9vmax) scale(1.15)}}
+.app{height:100%;display:grid;grid-template-columns:264px 1fr}
+.rail{padding:34px 22px;border-right:1px solid var(--line);background:rgba(10,13,22,.45);display:flex;flex-direction:column;gap:30px}
+.rail img{width:112px;margin-left:10px}.rail ol{list-style:none;padding:0;display:grid;gap:4px}
+.rail li{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:12px;color:var(--dim);transition:color 200ms,background-color 200ms}
+.rail li b{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--line);font-size:13px;flex:none;transition:background-color 200ms,color 200ms}
+.rail li.now{color:var(--text);background:var(--card)}.rail li.now b{border-color:var(--a);color:var(--a)}
+.rail li.ok{color:var(--text)}.rail li.ok b{background:linear-gradient(135deg,var(--a),var(--b));color:#0b0e17;border-color:transparent}
+.rail p{margin-top:auto;color:var(--dim);font-size:13px;padding:0 10px}
+.main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.scroll{flex:1;overflow:auto;padding:46px 40px 30px;scrollbar-width:thin;scrollbar-color:#2a3147 transparent}
+.in{max-width:820px;margin:0 auto}
+h1{font-size:34px;line-height:1.15;letter-spacing:-.02em;font-weight:700;text-wrap:balance}.lead{color:var(--dim);font-size:17px;margin:10px 0 26px;max-width:62ch}
+.neu>*{animation:rein 280ms var(--out) both}.neu>:nth-child(2){animation-delay:40ms}.neu>:nth-child(3){animation-delay:80ms}.neu>:nth-child(n+4){animation-delay:120ms}
+@keyframes rein{from{opacity:0;transform:translateY(10px)}}
+.foot{padding:16px 40px;border-top:1px solid var(--line);background:rgba(10,13,22,.55)}.foot>div{max-width:820px;margin:0 auto;display:flex;align-items:center;gap:14px}
+.err{flex:1;color:var(--red);font-size:14.5px;text-align:right}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:12px 20px;border-radius:13px;font-weight:600;background:rgba(255,255,255,.07);transition:transform 160ms var(--out),background-color 160ms,opacity 160ms;white-space:nowrap;text-decoration:none;color:var(--text)}
+.btn:active,.tile:active,.sw:active{transform:scale(.97)}.btn.p{background:linear-gradient(120deg,var(--a),var(--b));color:#080b13}.btn:disabled{opacity:.45;cursor:default}
+.btn.s{padding:8px 13px;font-size:14px;border-radius:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}.stack{display:grid;gap:12px}
+.card,.tile{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.tile{display:flex;gap:14px;align-items:center;width:100%;transition:transform 160ms var(--out),border-color 160ms,background-color 160ms}
+.tile .ic{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;background:rgba(255,255,255,.06);color:var(--dim);flex:none;font-size:18px;transition:color 160ms}.tile .ic img{width:28px;height:28px;object-fit:contain}
+.tile span{min-width:0;flex:1}.tile strong{display:block}.tile small{display:block;color:var(--dim);font-size:14px;line-height:1.4}
+.tile.on{border-color:var(--a);background:color-mix(in srgb,var(--a) 9%,transparent)}.tile.on .ic{color:var(--a)}
+.tile:disabled{cursor:default;opacity:.5}.tile.da:disabled{opacity:1}.tile.big{padding:24px;align-items:flex-start}.tile.big strong{font-size:19px;margin-bottom:4px}
+.ck{width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,255,255,.22);display:grid;place-items:center;flex:none;font-size:12px;color:transparent}.on>.ck{background:var(--a);border-color:var(--a);color:#080b13}
+.pill{font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:99px;background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green);white-space:nowrap}
+@media(hover:hover) and (pointer:fine){.tile:not(:disabled):hover{border-color:rgba(255,255,255,.22)}.tile.on:hover{border-color:var(--a)}.btn:not(.p):not(:disabled):hover{background:rgba(255,255,255,.12)}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:26px}.chips span{display:inline-flex;gap:8px;align-items:center;font-size:14px;padding:7px 13px;border-radius:99px;background:var(--card);border:1px solid var(--line)}.chips svg{color:var(--a)}
+.f{display:grid;gap:6px;min-width:0}.f label{font-weight:600;font-size:14.5px}.f small{color:var(--dim);font-size:13.5px}
+.f input{width:100%;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.28);transition:border-color 160ms}.f input:focus{outline:0;border-color:var(--a)}.f input.bad{border-color:var(--red)}
+.pw{position:relative}.pw input{padding-right:48px}.pw button{position:absolute;right:6px;top:6px;padding:9px;color:var(--dim);border-radius:9px;display:grid}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.sub{margin-left:20px;padding-left:20px;border-left:2px solid var(--line);display:grid;gap:14px}
+h2{font-size:16px;margin:26px 0 12px}
+details{border:1px solid var(--line);border-radius:14px;background:var(--card)}summary{padding:14px 16px;cursor:pointer;font-weight:600;display:flex;gap:10px;align-items:center;list-style:none}summary small{margin-left:auto;color:var(--dim);font-weight:400}details>div{padding:4px 16px 18px;display:grid;gap:14px}
+.sws{display:flex;gap:14px;flex-wrap:wrap}.sw{display:grid;gap:8px;justify-items:center;font-size:14px;color:var(--dim);padding:8px;border-radius:14px;transition:transform 160ms var(--out)}.sw i{width:58px;height:58px;border-radius:18px;background:linear-gradient(135deg,var(--x),var(--y));display:grid;place-items:center;color:#080b13;font-size:20px}.sw i svg{opacity:0}.sw.on{color:var(--text)}.sw.on i{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--x)}.sw.on i svg{opacity:1}
+.note{display:flex;gap:12px;padding:14px 16px;border-radius:14px;background:color-mix(in srgb,var(--yellow) 9%,transparent);border:1px solid color-mix(in srgb,var(--yellow) 26%,transparent);font-size:14.5px}.note svg{color:var(--yellow);margin-top:2px}.note.i{background:var(--card);border-color:var(--line)}.note.i svg{color:var(--a)}
+.qr{background:#fff;border-radius:18px;padding:10px;width:212px;height:212px;flex:none}.qr img{width:100%;height:100%;display:block}
+.side{display:flex;gap:28px;align-items:center;flex-wrap:wrap}.side>div:last-child{flex:1;min-width:260px;display:grid;gap:14px}
+.code{font-size:30px!important;letter-spacing:.28em;text-align:center;font-variant-numeric:tabular-nums;font-weight:600}
+.codes{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.codes code{padding:10px;border-radius:10px;background:rgba(0,0,0,.3);text-align:center;font-size:16px}
+code{font-family:"JetBrains Mono","Ubuntu Mono",monospace;overflow-wrap:anywhere;user-select:all}
+.row{display:flex;gap:14px;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row>svg{color:var(--a)}.row div{flex:1;min-width:0;overflow-wrap:anywhere}.row small{display:block;color:var(--dim);font-size:13.5px}
+.run{display:grid;grid-template-columns:230px 1fr;gap:40px;align-items:center}.ring{position:relative;width:220px;height:220px}.ring svg{width:100%;height:100%;transform:rotate(-90deg)}.ring circle{fill:none;stroke-width:9}.ring .t{stroke:rgba(255,255,255,.07)}.ring .v{stroke:url(#rg);stroke-linecap:round;stroke-dasharray:289;transition:stroke-dashoffset 700ms var(--out)}
+.ring div{position:absolute;inset:0;display:grid;place-content:center;text-align:center}.ring b{font-size:46px;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}.ring small{color:var(--dim);margin-top:6px;font-variant-numeric:tabular-nums}
+.sch{list-style:none;padding:0;display:grid;gap:3px}.sch li{display:flex;gap:12px;align-items:center;padding:7px 0;color:var(--dim);transition:color 200ms}.sch li>i{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:12px;flex:none}.sch li.ok,.sch li.now{color:var(--text)}.sch li.ok>i{background:var(--green);border-color:var(--green);color:#080b13}.sch li.now{font-weight:600}.sch li.now>i{border-color:var(--a);border-right-color:transparent;animation:dreh .7s linear infinite}.sch li.bad>i{background:var(--red);border-color:var(--red);color:#080b13;animation:none}
+@keyframes dreh{to{transform:rotate(360deg)}}
+pre{max-height:240px;overflow:auto;padding:14px;font:13px/1.55 "JetBrains Mono","Ubuntu Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#b8c1d9;background:rgba(0,0,0,.35);border-radius:10px}
+.ok-gr{width:84px;height:84px;border-radius:26px;display:grid;place-items:center;font-size:36px;background:linear-gradient(135deg,var(--a),var(--b));color:#080b13;margin-bottom:22px}
+.demo{position:fixed;top:12px;right:16px;z-index:5;font-size:13px;font-weight:600;padding:6px 13px;border-radius:99px;background:#2b2411;color:var(--yellow);border:1px solid #5c4a14}
+@media(max-width:860px){.app{grid-template-columns:1fr;grid-template-rows:auto 1fr}.rail{flex-direction:row;align-items:center;gap:16px;padding:14px 18px;border:0;border-bottom:1px solid var(--line)}.rail img{width:58px;margin:0}.rail p,.rail li span{display:none}.rail ol{display:flex;flex:1;gap:4px}.rail li{padding:0;background:none!important}.rail li b{width:24px;height:24px;font-size:11px}.scroll{padding:28px 18px}.foot{padding:12px 18px}.run{grid-template-columns:1fr;justify-items:center}.run>*{max-width:100%}.demo{top:auto;bottom:84px}h1{font-size:27px}}
+@media(max-width:520px){.two{grid-template-columns:1fr}.sub{margin-left:0;padding-left:14px}.foot>div{flex-wrap:wrap}.err{order:-1;flex-basis:100%;text-align:left}.err:empty{display:none}#next{margin-left:auto}}
+@media(prefers-reduced-motion:reduce){.bg i,.neu>*{animation:none}.btn:active,.tile:active,.sw:active{transform:none}}
+</style></head><body>
+<!--SYMBOLE-->
+<div class="bg" aria-hidden="true"><i></i><i></i></div>
+<div class="demo" id="demo" hidden>Vorschau – es wird nichts geändert</div>
+<div class="app"><nav class="rail" aria-label="Schritte"><img src="/logo.svg" alt="bob"><ol id="rail"></ol><p id="railinfo"></p></nav>
+<div class="main"><div class="scroll" id="scroll"><main class="in" id="view" aria-live="off"></main></div>
+<footer class="foot" id="foot" hidden><div><button class="btn" id="back">Zurück</button><span class="err" id="err" role="alert"></span><button class="btn p" id="next"></button></div></footer></div></div>
+<script>
+'use strict';
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ic=n=>`<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`,svgsrc=s=>'data:image/svg+xml;base64,'+btoa(s);
+const FARBEN={tuerkis:['Türkis','#22d3ee','#8b5cf6'],gruen:['Grün','#34d399','#0ea5e9'],orange:['Orange','#fb923c','#f43f5e'],pink:['Pink','#f472b6','#8b5cf6'],blau:['Blau','#60a5fa','#6366f1']};
+let sess='',I=null,A={},cur='start',sub=0,codes=[],fa=null,mode='',busy=false,shown={},open={},t0=0,log=[],last=null,creep=0;
+async function api(p,d={}){
+  let r;try{r=await fetch(p,{method:'POST',headers:{'Content-Type':'application/json','X-Bob':sess},body:JSON.stringify(d)})}catch{throw Error('Der Installer antwortet nicht mehr. Läuft das Terminal-Fenster noch?')}
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'Das hat nicht geklappt');return j}
+const an=k=>A.areas.includes(k),setFarbe=f=>{const x=FARBEN[f]||FARBEN.tuerkis;document.documentElement.style.setProperty('--a',x[1]);document.documentElement.style.setProperty('--b',x[2])};
+const err=(m='',k)=>{$('#err').textContent=m;document.querySelectorAll('.bad').forEach(e=>e.classList.remove('bad'));if(k){const e=document.querySelector(`[data-k="${k}"]`);if(e){const d=e.closest('details');if(d)d.open=true;e.classList.add('bad');e.focus()}}return false};
+
+/* ---------- Bausteine ---------- */
+const feld=(k,l,o={})=>`<div class="f"><label for="f-${k}">${l}</label>${o.pw?'<div class="pw">':''}<input id="f-${k}" data-k="${k}" type="${o.pw&&!shown[k]?'password':'text'}" value="${esc(A[k])}" placeholder="${esc(o.ph||'')}" autocomplete="${o.pw?'new-password':'off'}" spellcheck="false" autocapitalize="off" ${o.num?'inputmode="numeric"':''}>${o.pw?`<button type="button" data-show="${k}" aria-label="Passwort zeigen oder verbergen">${ic('eye')}</button></div>`:''}${o.h?`<small>${o.h}</small>`:''}</div>`;
+const kachel=(o)=>`<button type="button" class="tile ${o.on?'on':''} ${o.big?'big':''} ${o.da?'da':''}" ${o.act} ${o.on===undefined?'':`aria-pressed="${!!o.on}"`} ${o.da||o.dis?'disabled':''}><i class="ic">${o.img?`<img src="${o.img}" alt="">`:ic(o.ic)}</i><span><strong>${o.t}</strong><small>${o.s}</small></span>${o.da?'<b class="pill">schon da</b>':o.on===undefined?'':`<i class="ck">${ic('check')}</i>`}</button>`;
+const kopf=(h,l)=>`<h1>${h}</h1><p class="lead">${l}</p>`;
+const note=(t,i='info')=>`<div class="note ${i=='info'?'i':''}">${ic(i)}<div>${t}</div></div>`;
+
+/* ---------- Schritte ---------- */
+const progNeed=()=>(an('jellyfin')&&(!I.jf?I.docker:!I.jfkey))||(an('downloads')&&I.docker&&(!I.jd||!I.sab||(an('find')&&!I.indexer)));
+function steps(){
+  const s=['start'];
+  if(mode!='schnell'){
+    if(mode=='selbst')s.push('bereiche');
+    s.push('aussehen');if(progNeed())s.push('programme');
+    if((an('backup')&&!I.backup)||!I.automount)s.push('platten');
+    if(!I.tsip)s.push('unterwegs');
+  }
+  if(!I.login)s.push('zugang');s.push('pruefen');return s}
+const NAMEN={start:'Willkommen',bereiche:'Bereiche',aussehen:'Aussehen',programme:'Programme',platten:'Sicherung',unterwegs:'Unterwegs',zugang:'Dein Zugang',pruefen:'Installieren'};
+const V={
+start(){const c=[['monitor',I.os],['gauge',I.cpu],['grid',I.ram?I.ram+' GB RAM':''],['zap',I.gpu&&!I.gpu.startsWith('keine')?I.gpu:''],['box',I.docker?'Docker ist da':'ohne Docker'],['tv',I.jf?'Jellyfin ist da':'']];
+  return kopf(I.neu?'Hallo! Ich bin bob.':'Schön, dass du wieder da bist.',I.neu?`Dein Dashboard für <b>${esc(I.host)}</b>. Ein paar kurze Fragen, dann richte ich alles für dich ein.`:`bob läuft schon auf <b>${esc(I.host)}</b>. Dein Zugang und deine Einstellungen bleiben erhalten.`)
+  +`<div class="chips">${c.filter(x=>x[1]).map(x=>`<span>${ic(x[0])}${esc(x[1])}</span>`).join('')}</div><div class="stack">`
+  +(I.neu?kachel({big:1,ic:'sparkle',t:'Alles einrichten (empfohlen)',s:'Alles, was dieser PC kann. Du musst nur wenige Fragen beantworten.',act:'data-mode="alles"'})+kachel({big:1,ic:'sliders',t:'Selbst auswählen',s:'Du bestimmst, welche Bereiche bob zeigt.',act:'data-mode="selbst"'})
+   :kachel({big:1,ic:'refresh',t:'Nur aktualisieren',s:'Neue Fassung einspielen, sonst bleibt alles, wie es ist.',act:'data-mode="schnell"'})+kachel({big:1,ic:'sliders',t:'Aktualisieren und etwas ändern',s:'Bereiche, Programme, Sicherung oder Zugang von unterwegs anpassen.',act:'data-mode="selbst"'}))+'</div>'
+  +(I.docker?'':`<div style="margin-top:14px">${note('Docker ist hier nicht installiert. Downloads und die Jellyfin-Installation gibt es deshalb nicht. Du kannst Docker später nachholen.')}</div>`)},
+bereiche(){return kopf('Was soll bob zeigen?','Tippe an, was du haben möchtest. Ändern kannst du es später jederzeit in bob unter System → Bereiche.')
+  +`<div class="grid">${I.areas.map(a=>{const p=a.parent&&!an(a.parent);return kachel({ic:a.icon,t:esc(a.name),s:esc(a.missing||(p?'gehört zu Downloads':a.text)),on:an(a.key)&&!p,dis:!!a.missing||p,act:`data-area="${a.key}"`})}).join('')}</div>`},
+aussehen(){return kopf(I.neu?'Name und Farbe':'Deine Farbe','So erkennst du sofort, auf welchem PC du gerade bist.')
+  +`<div class="stack" style="gap:22px">${I.neu?feld('name','Wie soll dieser PC heißen?'):''}<div class="sws">${Object.entries(FARBEN).map(([k,f])=>`<button type="button" class="sw ${A.farbe==k?'on':''}" data-farbe="${k}" aria-pressed="${A.farbe==k}" style="--x:${f[1]};--y:${f[2]}"><i>${ic('check')}</i>${f[0]}</button>`).join('')}</div>
+  ${I.neu&&an('files')?`<details ${open.ordner?'open':''} data-open="ordner"><summary>${ic('folder')}Ordner im Dateimanager<small>passt meistens</small></summary><div>${feld('ordner','Diese Ordner zeigt bob',{h:'Mehrere mit Komma trennen'})}</div></details>`:''}</div>`},
+programme(){let h=kopf('Welche Programme dazu?','bob installiert sie und verbindet sich gleich mit ihnen. Alles läuft als Docker-Container.')+'<div class="stack">';
+  if(an('jellyfin')){
+    if(I.jf){h+=kachel({ic:'film',t:'Jellyfin',s:'Ist auf diesem PC schon installiert.',da:1,act:''});
+      if(!I.jfkey)h+=`<div class="sub">${feld('jfkey','Jellyfin-API-Schlüssel (freiwillig)',{pw:1,h:'Damit zeigt bob, wer gerade schaut. Zu finden in Jellyfin: Dashboard → API-Schlüssel. Geht auch später.'})}${feld('jfurl','Adresse von Jellyfin')}</div>`}
+    else if(I.docker){h+=kachel({ic:'film',t:'Jellyfin',s:'Deine Filme und Serien auf Fernseher, Handy und PC',on:A.jfneu,act:'data-t="jfneu"'});
+      if(A.jfneu)h+=`<div class="sub">${feld('jfdir','Wo liegen deine Filme und Serien?',{h:'Die Ordner „Filme“ und „Serien“ lege ich darin an, falls sie fehlen.'})}<div class="two">${feld('jfuser','Benutzername für Jellyfin')}${feld('jfpass','Neues Passwort für Jellyfin',{pw:1})}</div></div>`}}
+  if(an('downloads')&&I.docker){
+    h+=kachel({img:'/img/jdownloader.png',t:'JDownloader',s:I.jd?'Ist auf diesem PC schon installiert.':'Lädt Links von Hostern',on:A.jd,da:I.jd,act:'data-t="jd"'})
+      +kachel({img:'/img/sabnzbd.png',t:'SABnzbd',s:I.sab?'Ist auf diesem PC schon installiert.':'Lädt aus dem Usenet',on:A.sab,da:I.sab,act:'data-t="sab"'});
+    const neu=(A.jd&&!I.jd)||(A.sab&&!I.sab);
+    if(neu)h+=`<div class="sub">${feld('dldir','Wohin mit den Downloads?')}${kachel({ic:'home',t:'Eigene Oberflächen im Heimnetz öffnen',s:'Sie haben kein Passwort. Aus ist sicherer, bedienen kannst du alles in bob.',on:A.dlweb,act:'data-t="dlweb"'})}</div>`;
+    if((A.sab&&!I.sab)||(an('find')&&!I.indexer))h+='<h2>Zugänge (freiwillig, geht auch später in bob)</h2>';
+    if(A.sab&&!I.sab)h+=`<details ${open.usenet?'open':''} data-open="usenet"><summary>${ic('server')}Usenet-Server<small>${A.uhost?esc(A.uhost):'später'}</small></summary><div>${feld('uhost','Server',{ph:'news.anbieter.de'})}<div class="two">${feld('uuser','Benutzername')}${feld('upass','Passwort',{pw:1})}${feld('uport','Port',{num:1,h:'563 = verschlüsselt'})}${feld('uconn','Verbindungen',{num:1,h:'Steht bei deinem Anbieter'})}</div></div></details>`;
+    if(an('find')&&!I.indexer)h+=`<details ${open.indexer?'open':''} data-open="indexer"><summary>${ic('search')}Indexer für „Entdecken“<small>${A.iurl?esc(A.iurl):'später'}</small></summary><div>${feld('iurl','Adresse',{ph:'https://…'})}<div class="two">${feld('iname','Name (freiwillig)')}${feld('ikey','API-Schlüssel',{pw:1})}</div>${feld('tmdb','TMDB-Schlüssel für Cover (freiwillig)',{pw:1,h:'Kostenlos auf themoviedb.org'})}</div></details>`}
+  return h+'</div>'},
+platten(){let h=kopf('Sicherung und Platten','Falls mal etwas kaputtgeht, ist nichts verloren.');
+  if(an('backup')&&!I.backup){h+='<h2 style="margin-top:0">Wohin soll jede Nacht gesichert werden?</h2><div class="stack"><div class="'+(I.drives.length>3?'grid':'stack')+'">'
+    +I.drives.map(d=>{const[n,...r]=d.text.split(' – ');return kachel({ic:'drive',t:esc(n),s:esc(r.join(' – ')||d.path),on:A.bkziel==d.path,act:`data-bk="${esc(d.path)}"`})}).join('')+'</div>'
+    +(I.drives.length?'':note('Ich habe keine zweite Platte gefunden. Stecke eine an, öffne sie einmal im Dateimanager und tippe auf „Neu suchen“. Oder mach es später.'))
+    +kachel({ic:'clock',t:'Später',s:'Einrichten in bob unter System → Backup',on:!A.bkziel,act:'data-bk=""'})
+    +`<div><button type="button" class="btn s" data-act="platten">${ic('refresh')}Neu suchen</button></div>`
+    +(A.bkziel?kachel({ic:'image',t:'Auch meine eigenen Ordner sichern',s:'Dokumente, Bilder und Schreibtisch. Container-Daten und bob sind immer dabei.',on:A.bkpriv,act:'data-t="bkpriv"'}):'')+'</div>'}
+  if(!I.automount)h+='<h2>Neue Festplatten</h2>'+kachel({ic:'plug',t:'bob soll neue Platten verwalten',s:'Gut für Server: bob meldet neue Platten und bindet sie ein, wenn du zustimmst. Aus: Sticks und Platten öffnen sich wie gewohnt auf dem Desktop.',on:A.automount,act:'data-t="automount"'});
+  return h},
+unterwegs(){const e=A.extern,an2=['vpn','cloudflare','proxy','sonst'].includes(e)||e=='anders';
+  return kopf('Auch von unterwegs?','Möchtest du bob mit dem Handy oder Laptop erreichen, wenn du nicht zu Hause bist?')+'<div class="stack">'
+  +kachel({ic:'home',t:'Nein, nur zu Hause',s:'Du kannst es jederzeit nachholen.',on:e=='nein',act:'data-ext="nein"'})
+  +kachel({ic:'shield',t:'Ja, mit Tailscale (empfohlen)',s:I.tsda?'Ist schon installiert, du musst dich nur noch anmelden.':'Kostenlos und privat: nur deine eigenen Geräte kommen rein. Ich installiere es für dich.',on:e=='tailscale',act:'data-ext="tailscale"'})
+  +kachel({ic:'external',t:'Ja, aber ich nutze etwas anderes',s:'Ich zeige dir am Ende, was du dort eintragen musst.',on:an2,act:'data-ext="anders"'})
+  +(an2?`<div class="sub"><div class="two">${[['vpn','lock','Eigenes VPN','Fritzbox, WireGuard, ZeroTier'],['cloudflare','upload','Cloudflare-Tunnel','über deine Domain'],['proxy','server','Reverse-Proxy','Nginx, Caddy, eigene Domain'],['sonst','plus','Etwas anderes','']].map(x=>kachel({ic:x[1],t:x[2],s:x[3],on:e==x[0],act:`data-ext="${x[0]}"`})).join('')}</div></div>`:'')+'</div>'},
+zugang(){
+  if(sub==0)return kopf('Dein Zugang zu bob','Damit nur du hineinkommst. Merke dir das Passwort gut.')+`<div class="stack" style="gap:18px;max-width:480px">${feld('user','Benutzername')}${feld('pw','Passwort',{pw:1,h:'Mindestens 10 Zeichen. Ein kurzer Satz ist leicht zu merken.'})}${feld('pw2','Passwort noch einmal',{pw:1})}</div>`;
+  if(sub==1)return kopf('Handy verbinden','Zum Anmelden brauchst du zusätzlich einen Code vom Handy. So hilft ein gestohlenes Passwort niemandem.')
+   +`<div class="card side"><div class="qr">${fa&&fa.svg?`<img alt="QR-Code für die Authenticator-App" src="${svgsrc(fa.svg)}">`:''}</div><div><p>1. Öffne eine Authenticator-App, zum Beispiel Google Authenticator oder Aegis.</p><p>2. Scanne dort den QR-Code.</p><div class="f"><label for="f-code">3. Tippe den 6-stelligen Code ein</label><input class="code" id="f-code" data-k="code" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="000000">${I.demo?'<small>Vorschau: Tippe einfach sechs beliebige Ziffern, scannen ist nicht nötig.</small>':''}</div><details><summary>Scannen geht nicht?</summary><div><small>Schlüssel von Hand eingeben:</small><code>${esc(fa&&fa.secret)}</code></div></details></div></div>`;
+  return kopf('Handy ist verbunden','Hier sind 10 Ersatz-Codes, falls dein Handy mal weg ist. Jeder gilt einmal. Sie werden nur jetzt gezeigt.')
+   +`<div class="stack"><div class="card codes">${codes.map(c=>`<code>${esc(c)}</code>`).join('')}</div><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn s" data-act="kopieren">${ic('copy')}Kopieren</button><button type="button" class="btn s" data-act="speichern">${ic('save')}Als Datei speichern</button></div>${kachel({ic:'key',t:'Ich habe die Codes gesichert',s:'Am besten nicht nur auf diesem PC',on:A.gesichert,act:'data-t="gesichert"'})}</div>`},
+pruefen(){const s=steps(),r=(st,i,t,x)=>`<div class="row">${ic(i)}<div>${t}<small>${x}</small></div>${st&&s.includes(st)?`<button type="button" class="btn s" data-goto="${st}">Ändern</button>`:''}</div>`;
+  if(mode=='schnell')return kopf('Bereit zum Aktualisieren','Das dauert meist nur ein bis zwei Minuten.')+`<div class="card">${r('','refresh','Neue Fassung von bob','Zugang, Einstellungen und Programme bleiben, wie sie sind.')}</div>`;
+  const pr=[A.jfneu&&an('jellyfin')&&!I.jf&&I.docker&&'Jellyfin',...(an('downloads')&&I.docker?[A.jd&&!I.jd&&'JDownloader',A.sab&&!I.sab&&'SABnzbd']:[])].filter(Boolean),ge=I.drives.find(d=>d.path==A.bkziel);
+  return kopf('Alles bereit','Schau kurz drüber. Danach erledige ich den Rest.')+'<div class="card" style="padding:6px 18px">'
+  +r('bereiche','grid',I.areas.filter(a=>an(a.key)&&(!a.parent||an(a.parent))).map(a=>esc(a.name)).join(', ')||'Keine Zusatz-Bereiche','Bereiche')
+  +r('aussehen','monitor',esc(I.neu?A.name:I.name)+' in '+FARBEN[A.farbe][0],'Name und Farbe')
+  +(s.includes('programme')?r('programme','download',pr.length?pr.join(', '):'Keine neuen Programme',pr.length?'Werden installiert, das Laden kann ein paar Minuten dauern':'Programme'):'')
+  +(an('backup')&&!I.backup?r('platten','save',ge?'Jede Nacht auf '+esc(ge.text.split(' – ')[0]):'Richtest du später ein','Sicherung'):'')
+  +(s.includes('unterwegs')?r('unterwegs','shield',{nein:'Nur zu Hause',tailscale:'Mit Tailscale',vpn:'Eigenes VPN',cloudflare:'Cloudflare-Tunnel',proxy:'Reverse-Proxy',sonst:'Etwas anderes'}[A.extern],'Von unterwegs'):'')
+  +(I.login?'':r('zugang','lock',esc(A.user),'Dein Zugang, mit Handy-Code'))+'</div>'}
+};
+/* ---------- Prüfen je Schritt ---------- */
+const hat=(k,m)=>String(A[k]||'').trim()?true:err(m,k);
+async function pruefe(){
+  if(cur=='aussehen')return !I.neu||hat('name','Gib dem PC bitte einen Namen');
+  if(cur=='programme'){
+    if(an('jellyfin')&&!I.jf&&A.jfneu&&!(hat('jfdir','Welcher Ordner für Filme und Serien?')&&hat('jfuser','Bitte einen Jellyfin-Benutzernamen')&&hat('jfpass','Bitte ein Passwort für Jellyfin ausdenken')))return false;
+    if(an('downloads')&&((A.jd&&!I.jd)||(A.sab&&!I.sab))&&!hat('dldir','Wohin mit den Downloads?'))return false;
+    if(an('downloads')&&A.sab&&!I.sab&&A.uhost.trim()&&!(hat('uuser','Der Usenet-Benutzername fehlt')&&hat('upass','Das Usenet-Passwort fehlt')))return false;
+    if(an('find')&&!I.indexer&&A.iurl.trim()&&!hat('ikey','Der API-Schlüssel des Indexers fehlt'))return false;
+    return true}
+  if(cur=='unterwegs')return A.extern!='anders'||err('Was nutzt du? Bitte eins auswählen');
+  if(cur=='zugang'){
+    if(sub==0){if(!hat('user','Bitte einen Benutzernamen'))return false;if(A.pw.length<10)return err('Das Passwort braucht mindestens 10 Zeichen','pw');if(A.pw!=A.pw2)return err('Die beiden Passwörter sind verschieden','pw2');
+      if(codes.length){sub=2}else{fa=await api('/2fa/neu',{user:A.user});sub=1}zeige(true);return false}
+    if(sub==1){const c=String(A.code||'').replace(/\D/g,'');if(c.length!=6)return err('Der Code hat 6 Ziffern','code');try{codes=(await api('/2fa/pruefen',{code:c})).codes}catch(e){A.code='';$('#f-code').value='';return err(e.message,'code')}sub=2;zeige(true);return false}
+    return A.gesichert||err('Bitte erst die Codes sichern')}
+  return true}
+async function weiter(){if(busy)return;busy=true;err();$('#next').disabled=true;
+  try{if(cur=='pruefen')await los();else if(await pruefe()){const s=steps();cur=s[s.indexOf(cur)+1];sub=cur=='zugang'&&codes.length?2:0;zeige(true)}}catch(e){err(e.message)}
+  busy=false;$('#next').disabled=false}
+function zurueck(){if(busy)return;if(cur=='zugang'&&sub==1){sub=0;A.code='';return zeige(true)}const s=steps();cur=s[Math.max(0,s.indexOf(cur)-1)];sub=cur=='zugang'&&codes.length?2:0;zeige(true)}
+const daten=()=>{const d={...A};for(const k of['pw2','code','gesichert'])delete d[k];if(mode=='schnell')Object.assign(d,{jd:0,sab:0,jfneu:0,jfkey:'',bkziel:'',automount:0,extern:'nein',iurl:'',uhost:''});if(d.extern=='anders')d.extern='nein';return d};
+
+/* ---------- Anzeigen ---------- */
+function zeige(neu){
+  const v=$('#view'),s=steps(),n=s.indexOf(cur),f=document.activeElement,key=!neu&&f&&f.outerHTML?[...f.attributes].find(a=>a.name.startsWith('data-')):null;
+  v.className='in'+(neu?' neu':'');v.innerHTML=V[cur]();
+  if(neu){$('#scroll').scrollTop=0;const e=v.querySelector('input');if(e&&matchMedia('(pointer:fine)').matches&&['zugang','aussehen'].includes(cur))e.focus()}
+  else if(key){const e=v.querySelector(`[${key.name}="${CSS.escape(key.value)}"]`);if(e)e.focus()}
+  rail(s,n);$('#foot').hidden=cur=='start';$('#next').innerHTML=cur=='pruefen'?(I.neu?'Jetzt installieren':'Jetzt aktualisieren')+ic('sparkle'):'Weiter'+ic('arrow');
+  if(cur=='pruefen'&&neu)api('/installieren',{...daten(),nurpruefen:1}).catch(e=>err(e.message))}
+function rail(s,n){$('#rail').innerHTML=(mode||n>0?s:['start']).map((k,i)=>`<li class="${i<n?'ok':i==n?'now':''}" ${i==n?'aria-current="step"':''}><b>${i<n?ic('check'):i+1}</b><span>${NAMEN[k]}</span></li>`).join('')}
+
+/* ---------- Installation läuft ---------- */
+const SCHR=['Pakete laden','bob kopieren','Einstellungen','Dein Zugang','Rechte und Hilfsprogramme','Jellyfin und Downloads','Sicherung','bob starten'];
+async function los(){await api('/installieren',daten());log=[];last=null;creep=0;lauf()}
+function lauf(){cur='lauf';t0=Date.now();$('#foot').hidden=true;$('#rail').innerHTML='';$('#railinfo').textContent='';
+  const v=$('#view');v.className='in neu';v.innerHTML=kopf('<span id="lt">Ich richte alles ein</span>','<span id="ls">Du kannst dich zurücklehnen. Lass das Fenster bitte offen.</span>')
+  +`<div class="run"><div class="ring"><svg viewBox="0 0 110 110"><defs><linearGradient id="rg"><stop stop-color="var(--a)"/><stop offset="1" stop-color="var(--b)"/></linearGradient></defs><circle class="t" cx="55" cy="55" r="46"/><circle class="v" id="rv" cx="55" cy="55" r="46" stroke-dashoffset="289"/></svg><div><b id="rp">0 %</b><small id="rz"></small></div></div><ol class="sch" id="sch"></ol></div>
+  <div id="ts" style="margin-top:24px"></div><div id="fb" style="margin-top:24px"></div><details style="margin-top:24px" id="det"><summary>${ic('terminal')}Details</summary><div><pre id="log"></pre></div></details>`;
+  tick()}
+async function tick(){let s;try{s=await api('/stand',{ab:log.length})}catch(e){if(cur!='lauf')return;$('#ls').textContent=e.message;return setTimeout(tick,3000)}
+  if(cur!='lauf')return;log.push(...s.lines);
+  const ts=A.extern=='tailscale'&&!I.tsip&&mode!='schnell'||s.step==9,N=ts?9:8,st=s.step||1;
+  if(last&&last.step==s.step)creep+=(0.9-creep)*.012;else creep=.08;
+  const pr=s.phase=='fertig'?100:Math.floor((st-1+creep)/N*100);
+  $('#rp').textContent=pr+' %';$('#rv').style.strokeDashoffset=289*(1-pr/100);const z=Math.floor((Date.now()-t0)/1000);$('#rz').textContent=Math.floor(z/60)+':'+String(z%60).padStart(2,'0')+' Min.';
+  if(!last||last.step!=s.step||last.phase!=s.phase)$('#sch').innerHTML=[...SCHR,...(ts?['Tailscale verbinden']:[])].map((t,i)=>{const k=i+1<st||s.phase=='fertig'?'ok':i+1==st?(s.phase=='fehler'?'bad':'now'):'';return`<li class="${k}"><i>${k=='ok'?ic('check'):k=='bad'?ic('x'):''}</i>${t}</li>`}).join('');
+  if(s.lines.length){const p=$('#log'),u=p.scrollHeight-p.scrollTop-p.clientHeight<40;p.textContent=log.join('\n');if(u)p.scrollTop=p.scrollHeight}
+  if(!last||last.link!=s.link){$('#ts').innerHTML=s.link?`<div class="card side"><div class="qr">${s.qr?`<img alt="QR-Code zur Anmeldung" src="${svgsrc(s.qr)}">`:''}</div><div><h2 style="margin:0">Jetzt bei Tailscale anmelden</h2><p>Öffne die Seite oder scanne den Code mit dem Handy. Nimm auf allen Geräten dasselbe Konto.</p>${I.demo?'<p><small>In der Vorschau geht es gleich von selbst weiter.</small></p>':`<div><a class="btn p" href="${esc(s.link)}" target="_blank" rel="noreferrer">Anmeldeseite öffnen${ic('external')}</a></div>`}<div><button class="btn s" data-act="tsspaeter">Später anmelden</button></div></div></div>`:'';if(s.link)$('#ts').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
+  last=s;
+  if(s.phase=='fertig')return setTimeout(()=>fertig(s.result),900);
+  if(s.phase=='fehler'){$('#lt').textContent='Da ist etwas schiefgegangen';$('#ls').textContent='Deine Dateien sind sicher. Oft hilft ein zweiter Versuch, zum Beispiel wenn das Internet kurz weg war.';
+    $('#fb').innerHTML=`<div class="stack">${note(esc(log.slice(-3).join(' · ')||'Keine Meldung'),'alert')}<div style="display:flex;gap:10px;flex-wrap:wrap">${A.areas&&mode?`<button class="btn p" data-act="nochmal">${ic('refresh')}Nochmal versuchen</button>`:''}<button class="btn" data-act="fehlerkopie">${ic('copy')}Meldung kopieren</button></div></div>`;$('#det').open=true;return}
+  setTimeout(tick,1000)}
+
+/* ---------- Fertig ---------- */
+function fertig(r){cur='fertig';const p=r.port,l=r.lan||'IP-DIESES-PCS',u=`http://${esc(l)}:${esc(p)}`,z=(i,t,x)=>`<div class="row">${ic(i)}<div>${t}<small>${x}</small></div></div>`;
+  let e='';if(r.ts)e=z('shield',`<code>http://${esc(r.ts)}:${esc(p)}</code>`,'Von unterwegs: Tailscale-App aufs Handy und mit demselben Konto anmelden. Tipp: Auf login.tailscale.com bei diesem PC „Disable key expiry“ wählen, sonst musst du dich nach 180 Tagen neu anmelden.');
+  if(r.extern=='vpn')e=z('lock',`<code>${u}</code>`,'Von unterwegs: erst das VPN verbinden, dann diese Adresse öffnen.');
+  if(r.extern=='cloudflare')e=z('upload',`<code>localhost:${esc(p)}</code> oder <code>${esc(l)}:${esc(p)}</code>`,'Im Tunnel einen „Public Hostname“ anlegen, Typ HTTP. Das erste Ziel gilt, wenn cloudflared direkt auf diesem PC läuft, das zweite im Docker-Container. Schalte unbedingt „Cloudflare Access“ davor.');
+  if(r.extern=='proxy')e=z('server',`<code>${u}</code>`,'Als Ziel im Reverse-Proxy eintragen. Nur mit HTTPS freigeben und „Host“ sowie „X-Forwarded-Proto“ weitergeben.');
+  if(r.extern=='sonst')e=z('external',`<code>${u}</code>`,'Lass deinen Zugang hierhin zeigen. Bitte keinen Port im Router offen ins Internet freigeben.');
+  const v=$('#view');v.className='in neu';v.innerHTML=`<div class="ok-gr">${ic('check')}</div>`+kopf(I.neu?'Fertig, bob ist da!':'Fertig, bob ist aktuell!','Du findest bob ab jetzt auch im Startmenü.')
+  +`<div style="margin-bottom:24px"><button class="btn p" data-act="oeffnen">${I.demo?'Vorschau beenden':'bob öffnen'+ic('arrow')}</button></div>`
+  +(r.hints.length?`<div style="margin-bottom:14px">${note('<b>Das hat nicht ganz geklappt:</b><br>'+r.hints.map(esc).join('<br>')+'<br>bob selbst läuft. Nachholen: „bob einrichten“ im Startmenü öffnen und „etwas ändern“ wählen.','alert')}</div>`:'')
+  +'<div class="card" style="padding:6px 18px">'+z('home',`<code>${u}</code>`,'Im Heimnetz, auch vom Handy')+e+(r.jellyfin?z('film',`<code>${esc(r.jellyfin.replace('127.0.0.1',l))}</code>`,'Jellyfin'):'')
+  +(r.topic?z('bell',`<code>${esc(r.topic)}</code>`,'Nachrichten aufs Handy: App „ntfy“ installieren und dieses Thema abonnieren. Nicht weitergeben.'):'')
+  +(r.backup?`<div class="row">${ic('key')}<div id="bkpw">Passwort deiner Sicherung<small>Ohne dieses Passwort kann niemand die Sicherung öffnen, auch du nicht. Schreibe es dir auf.</small></div><button class="btn s" data-act="bkpw">Anzeigen</button></div>`:'')+'</div>'+`<details style="margin-top:14px"><summary>${ic('terminal')}Details</summary><div><pre>${esc(log.join('\n'))}</pre></div></details>`;$('#scroll').scrollTop=0}
+const ende=t=>{cur='ende';$('#view').className='in neu';$('#view').innerHTML=kopf(t,'Dieses Fenster kannst du jetzt schließen.');$('#foot').hidden=true;$('#rail').innerHTML=''};
+async function kopie(t,b){let ok=true;try{await navigator.clipboard.writeText(t)}catch{ok=false}const h=b.innerHTML;b.innerHTML=ok?ic('check')+'Kopiert':'Ging nicht, bitte markieren';setTimeout(()=>b.innerHTML=h,1600)}
+
+/* ---------- Bedienen ---------- */
+document.addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;A[k]=e.target.value;e.target.classList.remove('bad');$('#err').textContent='';if(k=='code'&&A.code.replace(/\D/g,'').length==6)weiter()});
+document.addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.dataset.k&&!$('#foot').hidden){e.preventDefault();weiter()}});
+document.addEventListener('toggle',e=>{if(e.target.dataset&&e.target.dataset.open)open[e.target.dataset.open]=e.target.open},true);
+$('#next').onclick=weiter;$('#back').onclick=()=>{err();zurueck()};
+$('#view').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+  if('show'in d){shown[d.show]=!shown[d.show];const i=b.previousElementSibling;i.type=shown[d.show]?'text':'password';return i.focus()}
+  err();
+  if('mode'in d){mode=d.mode;if(mode!='selbst')A.areas=I.areas.filter(a=>a.on).map(a=>a.key);const s=steps();cur=s[1];sub=cur=='zugang'&&codes.length?2:0;return zeige(true)}
+  if('area'in d){A.areas=an(d.area)?A.areas.filter(x=>x!=d.area):[...A.areas,d.area];return zeige()}
+  if('t'in d){A[d.t]=!A[d.t];return zeige()}
+  if('farbe'in d){A.farbe=d.farbe;setFarbe(d.farbe);return zeige()}
+  if('bk'in d){A.bkziel=d.bk;return zeige()}
+  if('ext'in d){A.extern=d.ext;return zeige()}
+  if('goto'in d){cur=d.goto;sub=cur=='zugang'&&codes.length?2:0;return zeige(true)}
+  const text='Ersatz-Codes für bob auf '+I.host+'\nJeder Code gilt einmal, beim Anmelden statt des Handy-Codes.\n\n'+codes.join('\n')+'\n';
+  try{switch(d.act){
+    case'platten':b.disabled=true;I.drives=(await api('/platten')).drives;if(!I.drives.some(x=>x.path==A.bkziel))A.bkziel='';return zeige();
+    case'kopieren':return kopie(text,b);
+    case'speichern':{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download='bob-ersatz-codes.txt';a.click();return setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+    case'fehlerkopie':return kopie(log.slice(-60).join('\n'),b);
+    case'tsspaeter':b.disabled=true;await api('/ts-spaeter');return;
+    case'nochmal':b.disabled=true;return await los();
+    case'bkpw':b.disabled=true;$('#bkpw').innerHTML=`<code>${esc((await api('/backup-passwort')).password)}</code><small>Aufschreiben und getrennt von diesem PC aufbewahren.</small>`;b.remove();return;
+    case'oeffnen':{const u=last.result.url;await api('/ende').catch(()=>{});ende(I.demo?'Das war die Vorschau.':'bob wird geöffnet');if(!I.demo)location.href=u;return}
+  }}catch(x){b.disabled=false;const m=document.createElement('p');m.className='err';m.style.textAlign='left';m.setAttribute('role','alert');m.textContent=x.message;b.after(m);setTimeout(()=>m.remove(),6000)}});
+/* ---------- Start ---------- */
+(async()=>{try{
+  const t=location.hash.slice(1);let r;sess=sessionStorage.getItem('bob')||'';history.replaceState(null,'','/');
+  if(t&&!sess||t&&!(r=await api('/info').catch(()=>null))){r=await api('/los',{t});sess=r.s;sessionStorage.setItem('bob',sess)}
+  r=r||await api('/info');I=r.info;
+  A={areas:I.areas.filter(a=>a.on).map(a=>a.key),farbe:FARBEN[I.accent]?I.accent:'tuerkis',name:I.name,ordner:I.folders,jfurl:'http://127.0.0.1:8096',jfkey:'',jfneu:!I.jf&&I.docker&&I.neu,jfdir:I.home+'/Medien',jfuser:I.user,jfpass:'',
+     jd:!I.jd&&I.neu,sab:!I.sab&&I.neu,dldir:I.home+'/Downloads/bob',dlweb:false,uhost:'',uport:'563',uuser:'',upass:'',uconn:'20',iurl:'',iname:'',ikey:'',tmdb:'',bkziel:'',bkpriv:true,automount:false,extern:'nein',user:I.user,pw:'',pw2:'',gesichert:false};
+  setFarbe(A.farbe);$('#demo').hidden=!I.demo;$('#railinfo').textContent='Alles lässt sich später in bob ändern.';
+  setInterval(()=>{if(cur!='ende')api('/stand',{ab:1e9}).catch(()=>{})},50000);
+  if(r.phase&&r.phase!='fragen')lauf();else zeige(true)
+}catch(e){$('#view').innerHTML=kopf('Hier geht es nicht weiter',esc(e.message))}})();
+</script></body></html>

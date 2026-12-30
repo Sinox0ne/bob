@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="bob">
+<title>bob – Box of Bits</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<!-- Linien-Symbole (Downloads) -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L7.5 3.64A1 1 0 0 0 6 4.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol>
+  <symbol id="i-broom" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4"/></symbol>
+  <symbol id="i-tv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2"/><path d="m17 2-5 5-5-5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z"/></symbol>
+  <symbol id="i-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M6 16h.01M10 16h.01"/></symbol>
+  <symbol id="i-dir" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-folder-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+  <symbol id="i-scissors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></symbol>
+  <symbol id="i-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-unlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></symbol>
+  <symbol id="i-filetext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8M16 17H8M10 9H8"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.99-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 14.99 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h.01M3 12h.01M3 18h.01M8 6h13M8 12h13M8 18h13"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
+  <symbol id="i-skip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/></symbol>
+  <symbol id="i-checksq" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-eject" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 4 8 9H4z"/><path d="M4 19h16"/></symbol>
+  <symbol id="i-eraser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+</svg>
+
+
+<!-- Anmeldung -->
+<section id="login" class="login" hidden>
+  <form id="loginForm" class="card login-card" autocomplete="on">
+    <img class="logo-login" src="/logo.svg" alt="bob">
+    <div class="logo-tag">Box of Bits</div>
+    <h1>Admin-Zugang</h1>
+    <label>Benutzer<input name="user" autocomplete="username" autocapitalize="none" required></label>
+    <label>Passwort<input name="password" type="password" autocomplete="current-password" required></label>
+    <label>2FA-Code aus der App
+      <input name="code" inputmode="numeric" maxlength="9" autocomplete="one-time-code" placeholder="123 456" required>
+    </label>
+    <button type="button" class="linkbtn" id="useRecovery">Handy weg? Wiederherstellungscode benutzen</button>
+    <button class="btn primary" type="submit">Anmelden</button>
+    <p id="loginError" class="error" role="alert"></p>
+  </form>
+</section>
+
+<!-- Dashboard -->
+<main id="app" hidden>
+  <header class="top">
+    <div class="top-accent"></div>
+    <div class="top-row">
+      <div>
+        <img class="logo" src="/logo.svg" alt="bob" title="bob – Box of Bits">
+        <div id="hostname" class="host" hidden>—</div>
+        <div id="hostMeta" class="mono dim small">—</div>
+      </div>
+      <div class="clock">
+        <div id="clock" class="time">--:--</div>
+        <div id="date" class="mono dim small">—</div>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="overview" class="active"><span class="ico"><svg class="i"><use href="#i-dashboard"/></svg></span>Übersicht</button>
+      <button data-tab="docker" data-area="docker"><span class="ico"><svg class="i"><use href="#i-box"/></svg></span>Docker</button>
+      <button data-tab="files" data-area="files"><span class="ico"><svg class="i"><use href="#i-dir"/></svg></span>Dateien</button>
+      <button data-tab="downloads" data-area="downloads"><span class="ico"><svg class="i"><use href="#i-download"/></svg></span>Downloads</button>
+      <button data-tab="storage"><span class="ico"><svg class="i"><use href="#i-drive"/></svg></span>Speicher</button>
+      <button data-tab="system"><span class="ico"><svg class="i"><use href="#i-power"/></svg></span>System</button>
+    </nav>
+  </header>
+
+  <!-- Übersicht -->
+  <section class="view" data-view="overview">
+    <div class="grid">
+      <div class="card span2">
+        <h2>Leistung <span id="cpuModel" class="h-right mono"></span></h2>
+        <div class="rings">
+          <div class="ring" id="ringCpu"></div>
+          <div class="ring" id="ringRam"></div>
+          <div class="ring" id="ringGpu"></div>
+          <div class="ring" id="ringVram"></div>
+        </div>
+      </div>
+
+      <div class="card span2" id="netCard">
+        <h2 class="c-yellow">Netzwerk <span id="iface" class="h-right mono"></span></h2>
+        <div class="net">
+          <div><div class="lbl c-cyan">↓ Down</div><div id="netDown" class="big">—</div><div id="netRx" class="mono dim small"></div></div>
+          <div><div class="lbl c-pink">↑ Up</div><div id="netUp" class="big">—</div><div id="netTx" class="mono dim small"></div></div>
+        </div>
+        <svg id="netChart" class="chart" viewBox="0 0 300 80" preserveAspectRatio="none"></svg>
+      </div>
+
+
+      <div class="card span2 jf-card" data-area="jellyfin">
+        <h2 class="c-violet">Jellyfin <span id="jfMeta" class="h-right mono"></span></h2>
+        <div class="svc">
+          <div class="svc-row"><span id="jfDot" class="dot"></span><b id="jfState">—</b><span id="jfInfo" class="dim small"></span><button class="btn sm ghost" id="jfScan" title="Bibliothek nach neuen Dateien durchsuchen">↻ Scan</button></div>
+          <div id="streams" class="streams"></div>
+        </div>
+      </div>
+
+      <div class="card span2" data-area="docker">
+        <h2 class="c-cyan">Dienste <span id="svcSum" class="h-right mono"></span></h2>
+        <div id="svcGrid" class="svc-grid"></div>
+      </div>
+
+      <div class="card span2 link" data-goto="storage">
+        <h2 class="c-green">Speicher <span id="ioSum" class="h-right mono"></span></h2>
+        <div class="row-between"><b id="drvCount">—</b><span id="drvFree" class="mono dim small"></span></div>
+        <div class="bar big-bar"><i id="drvBar"></i></div>
+        <div id="drvWarn" class="chips"></div>
+        <div class="newdrives"></div>
+        <div class="svc-row link bk-mini" data-area="backup" data-goto="system"><span id="bkDot" class="dot"></span><b>Backup</b><span id="bkInfo" class="dim small"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Docker -->
+  <section class="view" data-view="docker" hidden>
+    <div class="card maint">
+      <h2 class="c-violet">Wartung <span id="dfInfo" class="h-right mono"></span></h2>
+      <div class="maint-row">
+        <div><b id="updCount">–</b> <span class="dim small" id="updInfo"></span></div>
+        <div class="maint-btns"><button class="btn sm" id="updCheck"><svg class="i"><use href="#i-refresh"/></svg> Updates prüfen</button><button class="btn sm" id="dkPrune"><svg class="i"><use href="#i-eraser"/></svg> Aufräumen</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Container <span id="dkCount" class="h-right mono"></span></h2>
+      <div class="toolbar">
+        <input id="dkSearch" type="search" placeholder="Suchen…" autocomplete="off">
+        <div class="seg" id="dkFilter">
+          <button data-f="all" class="active">Alle</button>
+          <button data-f="running">Laufend</button>
+          <button data-f="stopped">Gestoppt</button>
+        </div>
+        <button class="btn primary" id="dkNew">+ Neuer Container</button>
+      </div>
+      <div id="dkList" class="containers"></div>
+    </div>
+  </section>
+
+  <!-- Dateien -->
+  <section class="view" data-view="files" hidden>
+    <div class="card explorer" id="fileCard">
+      <div class="ex-bar">
+        <button class="btn ex-nav" id="fBack" title="Zurück (Alt+←)">←</button>
+        <button class="btn ex-nav" id="fFwd" title="Vorwärts (Alt+→)">→</button>
+        <button class="btn ex-nav" id="fUp" title="Eine Ebene höher (Alt+↑)">↑</button>
+        <div class="ex-addr" id="fAddr" title="Klicken, um einen Pfad einzutippen">
+          <div id="fCrumbs" class="crumbs"></div>
+          <input id="fAddrInput" hidden spellcheck="false" autocapitalize="none" autocomplete="off">
+        </div>
+        <button class="btn ex-nav" id="fReload" title="Aktualisieren (F5)">↻</button>
+        <input type="search" id="fSearch" placeholder="Filtern…" autocomplete="off" title="Nur in diesem Ordner filtern">
+        <form id="fGlobalForm" class="gsearch"><input type="search" id="fGlobal" placeholder="Überall suchen" title="Auf allen Platten suchen" autocomplete="off" enterkeyhint="search"></form>
+        <div class="seg seg-sm" id="fView"><button data-v="details" title="Details"><svg class="i"><use href="#i-list"/></svg></button><button data-v="icons" title="Große Symbole"><svg class="i"><use href="#i-grid"/></svg></button></div>
+      </div>
+      <div class="ex-cmd">
+        <button class="btn sm" id="fMkdir" title="Neuer Ordner (Strg+Umschalt+N)"><svg class="i"><use href="#i-folder-plus"/></svg><span class="lbl"> Neuer Ordner</span></button>
+        <button class="btn sm primary" id="fUploadBtn" title="Dateien hochladen"><svg class="i"><use href="#i-upload"/></svg><span class="lbl"> Hochladen</span></button>
+        <button class="btn sm primary" id="fUploadDirBtn" title="Ganzen Ordner samt Unterordnern hochladen (oder einfach in das Fenster ziehen)"><svg class="i"><use href="#i-folder"/></svg><span class="lbl"> Ordner hochladen</span></button>
+        <span class="ex-sep"></span>
+        <button class="btn sm" data-cmd="cut" title="Ausschneiden (Strg+X)"><svg class="i"><use href="#i-scissors"/></svg><span class="lbl"> Ausschneiden</span></button>
+        <button class="btn sm" data-cmd="copy" title="Kopieren (Strg+C)"><svg class="i"><use href="#i-copy"/></svg><span class="lbl"> Kopieren</span></button>
+        <button class="btn sm" data-cmd="paste" title="Einfügen (Strg+V)"><svg class="i"><use href="#i-clipboard"/></svg><span class="lbl"> Einfügen</span></button>
+        <button class="btn sm" data-cmd="rename" title="Umbenennen (F2)"><svg class="i"><use href="#i-pencil"/></svg><span class="lbl"> Umbenennen</span></button>
+        <button class="btn sm" data-cmd="download" title="Herunterladen"><svg class="i"><use href="#i-download"/></svg><span class="lbl"> Herunterladen</span></button>
+        <button class="btn sm danger" data-cmd="delete" title="Löschen (Entf)"><svg class="i"><use href="#i-trash"/></svg><span class="lbl"> Löschen</span></button>
+        <button class="btn sm" data-cmd="props" title="Eigenschaften (Alt+Enter)"><svg class="i"><use href="#i-info"/></svg></button>
+      </div>
+      <div class="ex-main">
+        <div id="fDropHint" class="ex-drophint" hidden></div>
+        <nav class="ex-side" id="fSide"></nav>
+        <div class="ex-pane" id="fPane">
+          <div id="uploads" class="uploads"></div>
+          <div id="fList" class="files" tabindex="0"></div>
+        </div>
+      </div>
+      <div class="ex-status"><span id="fStatus"></span><span id="fClip" class="c-cyan"></span><span id="fFree" class="mono"></span></div>
+      <input type="file" id="fInput" multiple hidden>
+      <input type="file" id="fDirInput" webkitdirectory multiple hidden>
+    </div>
+    <div id="ctx" class="ctx" hidden></div>
+  </section>
+
+  <!-- Speicher -->
+  <section class="view" data-view="storage" hidden>
+    <div class="card">
+      <h2 class="c-green">Laufwerke <span id="ioDetail" class="h-right mono"></span></h2>
+      <div class="row-between"><b id="drvCount2">—</b><span id="drvFree2" class="mono dim small"></span></div>
+      <div class="bar big-bar"><i id="drvBar2"></i></div>
+      <div class="newdrives"></div>
+      <div id="drvList" class="drives"></div>
+      <p class="dim small">Tipp: Laufwerk antippen für Öffnen, Gesundheit und „Sicher entfernen“. Bekannte Platten werden beim Anstecken automatisch eingebunden, neue erscheinen hier zum Bestätigen.</p>
+    </div>
+    <div class="card dl-card" id="shrinkCard" data-area="shrink">
+      <div class="dl-head">
+        <div class="dl-logo"><svg class="i"><use href="#i-zap"/></svg></div>
+        <div class="dl-title"><b>Verkleinern</b><span class="pill" id="shrinkInfo"><i></i><em>…</em></span></div>
+        <button class="chip" id="shrinkPause" title="Anhalten / weiter"><svg class="i"><use href="#i-pause"/></svg></button>
+      </div>
+      <details class="sh-help"><summary><svg class="i"><use href="#i-info"/></svg> So funktioniert's</summary>
+        <p>Videos per Grafikkarte nach H.265 umwandeln und nur deutsche Ton- und Untertitelspuren behalten.
+        Das Original wird erst ersetzt, wenn die neue Datei geprüft ist (Laufzeit, deutsche Tonspur, wirklich kleiner).
+        Schon H.265: nur fremde Spuren entfernen, das Bild bleibt unverändert.
+        Anstellen: Häkchen beim Einsortieren oder im Dateimanager Rechtsklick → „Verkleinern“.
+        Transkodiert Jellyfin mehr als 2 Streams, pausiert das Verkleinern von selbst und macht danach weiter.</p></details>
+      <div class="shrink-q"><span>Qualität</span><div class="seg seg-sm" data-kind="all">
+        <button data-q="auto" title="Je Datei gemessen: sparsamste Stufe mit VMAF Ø ≥ 95 und P5 ≥ 90">Auto</button><button data-q="gut">Gut</button><button data-q="ausgewogen">Ausgewogen</button><button data-q="klein">Klein</button></div></div>
+      <div id="shrinkList" class="dl-list"></div>
+    </div>
+    <div class="card">
+      <h2 class="c-pink">Festplatten-Gesundheit (SMART) <span id="smartInfo" class="h-right mono"></span></h2>
+      <div id="smartList" class="smart"></div>
+      <button class="btn sm" id="smartRefresh">↻ Jetzt prüfen</button>
+    </div>
+    <div class="card" data-area="inventory">
+      <h2 class="c-violet">Inhaltslisten <span id="invInfo" class="h-right mono"></span></h2>
+      <p class="dim small">Für jede Platte eine Liste aller Filme und Serien (mit Staffeln, ohne einzelne Folgen). Fällt eine Platte aus, weißt du, was drauf war.
+        Wird jeden Tag aus dem Suchindex erneuert (ohne die Platten extra zu wecken) und ist im Backup.</p>
+      <div id="invList" class="inv"></div>
+    </div>
+  </section>
+
+  <!-- Downloads -->
+  <section class="view" data-view="downloads" hidden>
+    <div class="seg dl-switch" id="dlSwitch" data-area="find"><button data-p="dl" class="active"><svg class="i"><use href="#i-download"/></svg> Downloads</button><button data-p="find"><svg class="i"><use href="#i-sparkle"/></svg> Entdecken</button></div>
+    <div id="dlPane">
+    <div class="dl-grid">
+      <div class="card dl-card dl-jd">
+        <div class="dl-head">
+          <div class="dl-logo"><img src="img/jdownloader.png" alt="JDownloader"></div>
+          <div class="dl-title"><b>JDownloader</b><span class="pill" id="jdInfo"><i></i><em>…</em></span></div>
+          <div class="dl-speed"><b id="jdSpeed">–</b><small id="jdSub"></small></div>
+        </div>
+        <div class="dl-tools">
+          <div class="dl-ctl">
+            <button data-jd="start" title="Start"><svg class="i"><use href="#i-play"/></svg></button><button data-jd="pause" id="jdPause" title="Pause"><svg class="i"><use href="#i-pause"/></svg></button><button data-jd="stop" title="Stopp"><svg class="i"><use href="#i-stop"/></svg></button>
+          </div>
+          <button class="chip hot" id="jdGrab" hidden></button>
+          <span class="dl-gap"></span>
+          <button class="chip" id="jdLimit" data-limit="jd" title="Download-Geschwindigkeit begrenzen"><svg class="i"><use href="#i-gauge"/></svg><span>Tempo</span></button>
+          <button class="chip" id="jdFileBtn" title="DLC-, CCF-, RSDF- oder Text-Datei mit Links"><svg class="i"><use href="#i-file"/></svg>Link-Datei</button>
+          <button class="chip" id="jdAccBtn" title="Premium-Konten"><svg class="i"><use href="#i-key"/></svg>Konten</button>
+          <button class="chip" data-pwlist title="Entpack-Passwörter – werden bei jedem Archiv automatisch ausprobiert"><svg class="i"><use href="#i-lock"/></svg>Passwörter</button>
+          <button class="chip" data-jd="clear" title="Fertige aus der Liste nehmen – die Dateien bleiben"><svg class="i"><use href="#i-broom"/></svg>Aufräumen</button>
+          <a class="chip" id="jdWeb" target="_blank" rel="noopener" title="Komplette JDownloader-Oberfläche"><svg class="i"><use href="#i-external"/></svg></a>
+        </div>
+        <form id="jdAdd" class="dl-add">
+          <textarea id="jdLinks" rows="1" placeholder="Links einfügen oder Link-Datei hierher ziehen …" spellcheck="false" autocapitalize="none"></textarea>
+          <button class="dl-send" type="submit" title="Laden"><svg class="i"><use href="#i-arrow"/></svg></button>
+          <input class="dl-pw" id="jdPw" placeholder="Entpack-Passwort (falls nötig)" spellcheck="false" autocapitalize="none" autocomplete="off" hidden>
+        </form>
+        <input type="file" id="jdFile" accept=".dlc,.ccf,.rsdf,.txt,.html,.htm,.csv,.lst" multiple hidden>
+        <div id="jdList" class="dl-list"></div>
+      </div>
+      <div class="card dl-card dl-sab">
+        <div class="dl-head">
+          <div class="dl-logo"><img src="img/sabnzbd.png" alt="SABnzbd"></div>
+          <div class="dl-title"><b>SABnzbd</b><span class="pill" id="sabInfo"><i></i><em>…</em></span></div>
+          <div class="dl-speed"><b id="sabSpeed">–</b><small id="sabSub"></small></div>
+        </div>
+        <div class="dl-tools">
+          <div class="dl-ctl">
+            <button data-sab="resume" title="Weiter"><svg class="i"><use href="#i-play"/></svg></button><button data-sab="pause" title="Pause"><svg class="i"><use href="#i-pause"/></svg></button>
+          </div>
+          <span class="dl-gap"></span>
+          <button class="chip" id="sabLimit" data-limit="sab" title="Download-Geschwindigkeit begrenzen"><svg class="i"><use href="#i-gauge"/></svg><span>Tempo</span></button>
+          <button class="chip" id="sabNzbBtn"><svg class="i"><use href="#i-file"/></svg>NZB-Datei</button>
+          <button class="chip" id="sabAccBtn" title="Usenet-Server"><svg class="i"><use href="#i-server"/></svg>Server</button>
+          <button class="chip" data-pwlist title="Entpack-Passwörter – werden bei jedem Archiv automatisch ausprobiert"><svg class="i"><use href="#i-lock"/></svg>Passwörter</button>
+          <a class="chip" id="sabWeb" target="_blank" rel="noopener" title="Komplette SABnzbd-Oberfläche"><svg class="i"><use href="#i-external"/></svg></a>
+        </div>
+        <form id="sabAdd" class="dl-add">
+          <input id="sabUrl" type="url" placeholder="NZB-Link einfügen …" spellcheck="false" autocapitalize="none">
+          <button class="dl-send" type="submit" title="Laden"><svg class="i"><use href="#i-arrow"/></svg></button>
+          <input class="dl-pw" id="sabPw" placeholder="Entpack-Passwort (falls nötig)" spellcheck="false" autocapitalize="none" autocomplete="off" hidden>
+        </form>
+        <input type="file" id="sabNzb" accept=".nzb" multiple hidden>
+        <div id="sabList" class="dl-list"></div>
+        <div class="row-between dl-subrow"><div class="dl-sub">Zuletzt fertig</div>
+          <button class="chip" id="sabClear" data-sabclear="1" title="Alle fertigen Einträge aus der Liste nehmen – die Dateien bleiben" hidden><svg class="i"><use href="#i-broom"/></svg>Alle entfernen</button></div>
+        <div id="sabHist" class="dl-list"></div>
+      </div>
+      <div class="card dl-card dl-fb dl-wide" data-area="sort">
+        <div class="dl-head">
+          <div class="dl-logo"><svg class="i"><use href="#i-film"/></svg></div>
+          <div class="dl-title"><b>Einsortieren</b><span class="pill" id="fbInfo"><i></i><em>…</em></span></div>
+          <button class="chip" id="fbRefresh" title="Neu einlesen"><svg class="i"><use href="#i-refresh"/></svg></button>
+        </div>
+        <p class="dl-hint">Fertige Downloads mit FileBot umbenennen und in die passende Jellyfin-Bibliothek verschieben –
+          Genre/Jahr, vorhandene Serien und die Platte werden automatisch gewählt, unsichere Fälle prüft Claude.</p>
+        <div id="fbLicense"></div>
+        <div id="fbList" class="fb-grid"></div>
+      </div>
+      <button class="shrink-hint" id="shrinkHint" data-area="shrink" data-goto="storage" hidden><svg class="i"><use href="#i-zap"/></svg><span></span><svg class="i"><use href="#i-arrow"/></svg></button>
+    </div>
+    </div>
+    <div id="findPane" data-area="find" hidden>
+      <div id="findSetup"></div>
+      <div class="find-bar">
+        <button class="btn sm ghost" id="findHome" title="Zur Startseite"><svg class="i"><use href="#i-home"/></svg><span class="lbl"> Start</span></button>
+        <button class="btn sm ghost" id="findBack" hidden>&larr;<span class="lbl"> Zurück</span></button>
+        <form id="findForm" class="find-search"><input type="search" id="findQ" placeholder="Film oder Serie suchen …" autocomplete="off" enterkeyhint="search"></form>
+        <button class="chip" id="findIdx" title="Indexer verwalten"><svg class="i"><use href="#i-server"/></svg> Indexer</button>
+      </div>
+      <div id="findBody"></div>
+    </div>
+  </section>
+
+  <!-- System -->
+  <section class="view" data-view="system" hidden>
+    <div class="grid">
+      <div class="card span2" id="backupCard" data-area="backup">
+        <h2 class="c-green">Backup <span id="bkNext" class="h-right mono"></span></h2>
+        <div id="bkStatus" class="bk-status"></div>
+        <div class="bk-btns">
+          <button class="btn primary" id="bkRun"><svg class="i"><use href="#i-save"/></svg> Jetzt sichern</button>
+          <button class="btn" id="bkSnaps"><svg class="i"><use href="#i-history"/></svg> Sicherungen &amp; Wiederherstellen</button>
+          <button class="btn" id="bkSettings"><svg class="i"><use href="#i-sliders"/></svg> Einstellungen</button>
+          <button class="btn ghost" id="bkPass"><svg class="i"><use href="#i-key"/></svg> Backup-Passwort</button>
+        </div>
+      </div>
+      <div class="card span2" id="rcCard" data-area="claude">
+        <h2 class="c-violet">Claude-Fernsteuerung <span class="h-right"><button class="btn sm" id="rcAdd"><svg class="i"><use href="#i-folder-plus"/></svg> <span class="rc-add-l">Ordner </span>freigeben</button></span></h2>
+        <div id="rcSum" class="rc-sum"></div>
+        <div id="rcList" class="rc-list"></div>
+        <div id="rcSuggest"></div>
+      </div>
+      <div class="card" id="cpuCard">
+        <h2>Prozessor <span id="cpuTemp" class="h-right mono"></span></h2>
+        <div id="cores" class="cores"></div>
+        <div id="sysInfo" class="kv mono small"></div>
+      </div>
+      <div class="card" id="gpuCard">
+        <h2 class="c-pink">Grafikkarte</h2>
+        <div id="gpuInfo" class="kv mono small"></div>
+      </div>
+      <div class="card span2">
+        <h2 class="c-cyan">Verlauf <span class="h-right"><span class="seg seg-sm" id="histRange"><button data-r="6h">6 h</button><button data-r="24h" class="active">24 h</button><button data-r="7d">7 T</button><button data-r="30d">30 T</button></span></span></h2>
+        <div id="histCharts" class="hist"></div>
+      </div>
+      <div class="card" id="batCard" hidden>
+        <h2 class="c-green">Akku</h2>
+        <div class="bar big-bar"><i id="batBar"></i></div>
+        <div id="batInfo" class="kv mono small"></div>
+      </div>
+      <div class="card span2" id="areaCard">
+        <h2 class="c-cyan">Bereiche <span id="areaSum" class="h-right mono"></span></h2>
+        <p class="dim small">Was soll bob auf diesem PC zeigen? Ausgeschaltetes fragt bob auch im Hintergrund nicht mehr ab. Es wird nichts gelöscht, und deine Container laufen weiter.</p>
+        <div id="areaList" class="areas"></div>
+      </div>
+      <div class="card danger-card">
+        <h2 class="c-red">Server</h2>
+        <p class="dim small">Für Neustart und Herunterfahren brauchst du einen frischen Code aus deiner Authenticator-App.</p>
+        <div class="power">
+          <button class="btn warn" id="btnReboot"><svg class="i"><use href="#i-rotate"/></svg> Neu starten</button>
+          <button class="btn danger" id="btnShutdown"><svg class="i"><use href="#i-power"/></svg> Herunterfahren</button>
+        </div>
+        <button class="btn ghost" id="btnLogout">Abmelden</button>
+      </div>
+      <div class="card">
+        <h2 class="c-red">Sicherheit</h2>
+        <div class="kv small"><span>Wiederherstellungscodes</span><span id="recLeft">–</span></div>
+        <p class="dim small">Damit kommst du ins Dashboard, falls dein Handy verloren geht. Jeder Code gilt einmal.</p>
+        <div class="power">
+          <button class="btn" id="recNew"><svg class="i"><use href="#i-shield"/></svg> Neue Codes erzeugen</button>
+          <button class="btn" id="totpNew"><svg class="i"><use href="#i-phone"/></svg> Neues Handy einrichten</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2 class="c-yellow">Benachrichtigungen</h2>
+        <form id="notifyForm" class="form">
+          <label>ntfy-Adresse <small>App „ntfy“ installieren und das Thema (Teil nach ntfy.sh/) abonnieren</small><input name="ntfy_url" autocapitalize="none" spellcheck="false" placeholder="https://ntfy.sh/geheimes-thema"></label>
+          <div class="form-row">
+            <label>Telegram-Bot-Token <small>optional</small><input name="telegram_token" autocapitalize="none" spellcheck="false"></label>
+            <label>Telegram-Chat-ID <small>optional</small><input name="telegram_chat" autocapitalize="none" spellcheck="false"></label>
+          </div>
+          <div id="alertToggles" class="checks"></div>
+          <div class="power"><button type="button" class="btn" id="notifyTest"><svg class="i"><use href="#i-bell"/></svg> Test senden</button><button class="btn primary" type="submit">Speichern</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <h2 class="c-yellow">Protokoll</h2>
+        <div id="audit" class="audit mono small"></div>
+      </div>
+      <div class="card" id="wolCard">
+        <h2 class="c-green">Einschalten aus der Ferne</h2>
+        <div id="wolInfo" class="small"></div>
+      </div>
+      <div class="card">
+        <h2 class="c-violet">Aufgaben</h2>
+        <div id="jobList" class="jobs small"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Dialog -->
+<div id="modal" class="modal" hidden>
+  <form class="card modal-card" id="modalForm">
+    <h3 id="mTitle"></h3>
+    <p id="mText" class="dim"></p>
+    <input id="mInput" autocomplete="off">
+    <div id="mChecks" class="checks"></div>
+    <input id="mCode" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="2FA-Code">
+    <p id="mError" class="error"></p>
+    <div class="modal-btns">
+      <button type="button" class="btn ghost" id="mCancel">Abbrechen</button>
+      <button type="submit" class="btn" id="mOk">OK</button>
+    </div>
+  </form>
+</div>
+
+<!-- Logs -->
+<div id="logs" class="modal" hidden>
+  <div class="card logs-card">
+    <div class="row-between"><h3 id="logTitle">Logs</h3>
+      <div><button class="btn ghost sm" id="logReload">↻</button> <button class="btn ghost sm" id="logClose">✕</button></div></div>
+    <pre id="logText" class="logtext"></pre>
+  </div>
+</div>
+
+<!-- Auswahlmenü -->
+<div id="sheet" class="modal sheet" hidden>
+  <div class="card sheet-card"><h3 id="sTitle"></h3><div id="sBtns" class="sheet-btns"></div>
+    <button class="btn ghost" id="sCancel">Abbrechen</button></div>
+</div>
+
+<!-- Neuer Container -->
+<div id="create" class="modal" hidden>
+  <div class="card create-card">
+    <div class="row-between"><h3>Neuer Container</h3><button class="btn ghost sm" id="cClose">✕</button></div>
+    <div class="seg" id="cMode"><button data-m="simple" class="active">Einfach</button><button data-m="compose">Docker Compose</button></div>
+    <form id="cSimple" class="form">
+      <label>Image <small>z. B. lscr.io/linuxserver/sonarr:latest</small><input name="image" required autocapitalize="none" spellcheck="false"></label>
+      <label>Name <small>z. B. sonarr</small><input name="name" required autocapitalize="none" spellcheck="false"></label>
+      <label>Ports <small>eine Zeile pro Port: Server:Container, z. B. 8989:8989</small><textarea name="ports" rows="2" spellcheck="false"></textarea></label>
+      <label>Ordner <small>eine Zeile pro Ordner: Server-Pfad:Container-Pfad</small><textarea name="volumes" rows="3" spellcheck="false" placeholder="/DATA/AppData/sonarr:/config&#10;/media/platte/serien:/tv"></textarea></label>
+      <label>Variablen <small>eine Zeile pro Variable: NAME=Wert</small><textarea name="env" rows="2" spellcheck="false"></textarea></label>
+      <div class="form-row">
+        <label>Neustart<select name="restart"><option value="unless-stopped">immer (außer gestoppt)</option><option value="always">immer</option><option value="on-failure">bei Fehler</option><option value="no">nie</option></select></label>
+        <label>Netzwerk<input name="network" placeholder="leer = Standard, oder host" autocapitalize="none"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="lsio" checked> PUID/PGID/TZ setzen (für linuxserver.io-Images)</label>
+      <label class="check"><input type="checkbox" name="gpu"> Nvidia-GPU durchreichen</label>
+      <button class="btn primary" type="submit">Installieren &amp; starten</button>
+    </form>
+    <form id="cCompose" class="form" hidden>
+      <label>Projektname <small>klein geschrieben, z. B. immich</small><input name="project" required autocapitalize="none" spellcheck="false"></label>
+      <label>docker-compose.yml <small>hier einfügen</small><textarea name="compose" rows="14" spellcheck="false" class="mono" placeholder="services:&#10;  app:&#10;    image: …"></textarea></label>
+      <button class="btn primary" type="submit">Installieren &amp; starten</button>
+    </form>
+    <p class="error" id="cError"></p>
+  </div>
+</div>
+
+<!-- Aufgabe -->
+<div id="job" class="modal" hidden>
+  <div class="card logs-card" id="jobCard">
+    <div class="row-between" id="jobHead"><h3 id="jobTitle"></h3><button class="btn ghost sm" id="jobClose">✕</button></div>
+    <div id="jobStatus" class="small"></div>
+    <div id="jobNice" hidden></div>
+    <pre id="jobLog" class="logtext"></pre>
+  </div>
+</div>
+
+<!-- Vorschau -->
+<div id="preview" class="modal" hidden>
+  <div class="card preview-card">
+    <div class="row-between"><h3 id="pvTitle"></h3><div><a class="btn ghost sm" id="pvDl"><svg class="i"><use href="#i-download"/></svg></a> <button class="btn ghost sm" id="pvClose">✕</button></div></div>
+    <div id="pvBody" class="pv-body"></div>
+  </div>
+</div>
+
+<!-- Backup-Einstellungen -->
+<div id="bkModal" class="modal" hidden>
+  <div class="card create-card">
+    <div class="row-between"><h3>Backup-Einstellungen</h3><button class="btn ghost sm" id="bkClose">✕</button></div>
+    <form id="bkForm" class="form">
+      <label>Was wird gesichert? <small>ein Ordner pro Zeile – Filme brauchst du nicht zu sichern</small>
+        <textarea name="sources" rows="8" spellcheck="false"></textarea></label>
+      <button type="button" class="btn sm ghost" id="bkSuggest"><svg class="i"><use href="#i-sparkle"/></svg> Vorschlag aus meinen Docker-Apps</button>
+      <label>Ausnahmen <small>Muster pro Zeile, z. B. **/cache</small><textarea name="excludes" rows="3" spellcheck="false"></textarea></label>
+      <label>Ziel 1 – Ordner auf einer anderen Platte <small>am besten nicht dieselbe Platte wie die Daten</small>
+        <input name="repo1" spellcheck="false" autocapitalize="none"></label>
+      <label>Ziel 2 – extern (optional) <small>z. B. zweite USB-Platte, sftp:user@host:/backup, s3:…, b2:…, rclone:…</small>
+        <input name="repo2" spellcheck="false" autocapitalize="none"></label>
+      <label>Zugangsdaten für Ziel 2 <small>NAME=Wert pro Zeile, z. B. AWS_ACCESS_KEY_ID=…</small>
+        <textarea name="env2" rows="2" spellcheck="false"></textarea></label>
+      <div class="form-row">
+        <label>Uhrzeit (täglich)<input name="time" type="time" value="03:30"></label>
+        <label>Aufbewahren <small>Tage / Wochen / Monate</small>
+          <span class="keep"><input name="kd" type="number" min="0" max="400"><input name="kw" type="number" min="0" max="400"><input name="km" type="number" min="0" max="400"></span></label>
+      </div>
+      <label class="check"><input type="checkbox" name="dumps" checked> Datenbanken vorher sauber exportieren (empfohlen)</label>
+      <label class="check"><input type="checkbox" name="enabled" checked> Automatisch jeden Tag sichern</label>
+      <button class="btn primary" type="submit">Speichern</button>
+      <p class="error" id="bkError"></p>
+    </form>
+  </div>
+</div>
+
+<!-- Sicherungen -->
+<div id="snapModal" class="modal" hidden>
+  <div class="card create-card">
+    <div class="row-between"><h3>Sicherungen</h3><button class="btn ghost sm" id="snapClose">✕</button></div>
+    <div class="seg" id="snapTargets"></div>
+    <div id="snapList" class="snaps"></div>
+  </div>
+</div>
+
+<!-- Abo -->
+<div id="subModal" class="modal" hidden>
+  <div class="card create-card">
+    <div class="row-between"><h3 id="subTitle">Abonnieren</h3><button class="btn ghost sm" id="subClose">✕</button></div>
+    <form id="subForm" class="form" autocomplete="off">
+      <div class="sub-opts">
+        <label class="sub-opt"><input type="radio" name="mode" value="notify" checked><span><b>Nur Bescheid geben</b><small>Push aufs Handy, du entscheidest selbst</small></span></label>
+        <label class="sub-opt"><input type="radio" name="mode" value="auto"><span><b>Automatisch laden</b><small>bob schickt es direkt an SABnzbd</small></span></label>
+      </div>
+      <label>Qualität
+        <select name="quality">
+          <option value="2160p">4K bevorzugt (sonst 1080p)</option>
+          <option value="1080p" selected>1080p bevorzugt (sonst 720p)</option>
+          <option value="720p">720p bevorzugt – kleinere Dateien (sonst 1080p)</option>
+          <option value="any">Egal – immer die beste</option>
+        </select></label>
+      <label class="check" id="subUpgradeRow"><input type="checkbox" name="upgrade" checked> Auch melden, wenn es eine bessere Fassung gibt als meine</label>
+      <p class="dim small" id="subInfo">Nur deutsche Releases. Was du laut Jellyfin schon hast, wird nie doppelt geladen.</p>
+      <div class="power"><button type="button" class="btn danger" id="subRemove" hidden>Abo beenden</button><button class="btn primary" type="submit">Speichern</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- Usenet-Indexer -->
+<div id="ixModal" class="modal" hidden>
+  <div class="card create-card">
+    <div class="row-between"><h3>Usenet-Indexer</h3><button class="btn ghost sm" id="ixClose">✕</button></div>
+    <p class="dim small">bob fragt alle aktiven Indexer gleichzeitig und führt die Treffer zusammen. Die API-Schlüssel werden nach dem Speichern nie wieder angezeigt.</p>
+    <div id="ixList" class="dl-list"></div>
+    <form id="ixForm" class="form acc-form" autocomplete="off">
+      <h3 class="dl-sub" id="ixFormTitle">Indexer hinzufügen</h3>
+      <input type="hidden" name="id">
+      <label>Name<input name="name" placeholder="z. B. Mein Indexer" spellcheck="false"></label>
+      <label>Adresse <small>steht beim Indexer unter API / Newznab, z. B. https://indexer.example</small>
+        <input name="url" placeholder="https://…" spellcheck="false" autocapitalize="none" required></label>
+      <label>API-Schlüssel <small id="ixKeyHint">im Profil des Indexers</small><input name="apikey" type="password" autocomplete="new-password" spellcheck="false"></label>
+      <div class="two"><label>Download-Limit <small>Downloads (Grabs) pro Tag, 0 = unbegrenzt – Suchen zählt nicht</small><input name="limit" type="number" min="0" value="0"></label>
+        <label class="check"><input type="checkbox" name="enabled" checked> aktiv</label></div>
+      <div class="power"><button type="button" class="btn ghost" id="ixReset" hidden>Abbrechen</button><button class="btn primary" type="submit">Speichern &amp; testen</button></div>
+      <p id="ixError" class="error"></p>
+    </form>
+  </div>
+</div>
+
+<!-- Premium-Konten / Usenet-Server -->
+<div id="accModal" class="modal" hidden>
+  <div class="card create-card">
+    <div class="row-between"><h3 id="accTitle"></h3><button class="btn ghost sm" id="accClose">✕</button></div>
+    <div id="accList" class="dl-list"></div>
+    <form id="jdAccForm" class="form acc-form" hidden autocomplete="off">
+      <h3 class="dl-sub">Konto hinzufügen</h3>
+      <label>Hoster <small>z. B. rapidgator.net, ddownload.com, 1fichier.com</small>
+        <input name="hoster" list="jdHosters" spellcheck="false" autocapitalize="none" required></label>
+      <datalist id="jdHosters"></datalist>
+      <label>Benutzername / E-Mail<input name="user" spellcheck="false" autocapitalize="none" autocomplete="off" required></label>
+      <label>Passwort<input name="password" type="password" autocomplete="new-password" required></label>
+      <button class="btn primary" type="submit">+ Konto hinzufügen</button>
+    </form>
+    <form id="sabAccForm" class="form acc-form" hidden autocomplete="off">
+      <h3 class="dl-sub" id="sabFormTitle">Server hinzufügen</h3>
+      <input type="hidden" name="name"><input type="hidden" name="enabled" value="1">
+      <label>Server <small>steht in der Mail deines Usenet-Anbieters</small>
+        <input name="host" placeholder="news.anbieter.de" spellcheck="false" autocapitalize="none" required></label>
+      <div class="form-row">
+        <label>Port<input name="port" type="number" min="1" max="65535" value="563"></label>
+        <label>Verbindungen<input name="connections" type="number" min="1" max="100" value="20"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="ssl" checked> Verschlüsselt (SSL) – empfohlen, Port meist 563</label>
+      <label>Benutzername<input name="user" spellcheck="false" autocapitalize="none" autocomplete="off"></label>
+      <label>Passwort<input name="password" type="password" autocomplete="new-password"></label>
+      <div class="bk-btns"><button class="btn" type="button" id="sabTest"><svg class="i"><use href="#i-plug"/></svg> Verbindung testen</button><button class="btn primary" type="submit">Speichern</button></div>
+      <button class="btn ghost sm" type="button" id="sabFormReset" hidden>Abbrechen – neuen Server anlegen</button>
+    </form>
+    <form id="pwForm" class="form acc-form" hidden autocomplete="off">
+      <p class="dl-hint">JDownloader und SABnzbd probieren diese Passwörter bei jedem verschlüsselten Archiv automatisch aus.
+        Gilt ein Passwort nur für einen Download, kannst du es auch direkt beim Link mit eingeben.</p>
+      <div class="dl-add"><input name="password" placeholder="Neues Passwort, z. B. Name der Seite" spellcheck="false" autocapitalize="none" autocomplete="off" required>
+        <button class="dl-send" type="submit" title="Hinzufügen"><svg class="i"><use href="#i-arrow"/></svg></button></div>
+    </form>
+    <p class="error" id="accError"></p>
+  </div>
+</div>
+
+<!-- Einsortieren -->
+<div id="fbModal" class="modal" hidden>
+  <div class="card create-card">
+    <div class="fb-dhead"><div class="fb-poster" id="fbPoster"></div><h3 id="fbTitle">Einsortieren</h3><button class="btn ghost sm" id="fbClose">✕</button></div>
+    <form id="fbForm" class="form">
+      <div class="seg" id="fbKind"><button type="button" data-k="movie" class="active"><svg class="i"><use href="#i-film"/></svg> Film</button><button type="button" data-k="tv"><svg class="i"><use href="#i-tv"/></svg> Serie</button></div>
+      <label>Jellyfin-Bibliothek<select id="fbLib"></select></label>
+      <label>Platte <small>sortiert nach freiem Platz</small><select id="fbDest"></select></label>
+      <label id="fbManual" hidden>Richtiger Titel <small>von Hand – am besten mit Jahr, z. B. „Der Pate 1972“</small>
+        <input id="fbQuery" spellcheck="false" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" id="fbCleanup" checked> Download-Ordner danach löschen, wenn keine Videos mehr drin sind</label>
+      <label class="check" data-area="shrink"><input type="checkbox" id="fbShrink"> Danach verkleinern – H.265 über die Grafikkarte, nur deutsche Ton- und Untertitelspuren (ca. 10 Min. pro Film)</label>
+      <p class="fb-shrinkbusy" id="fbShrinkBusy" hidden></p>
+      <label class="check" id="fbReplaceRow" hidden><input type="checkbox" id="fbReplace" checked> Größere Dateien ersetzen die vorhandenen (bessere Qualität) – die alte Fassung wird gelöscht</label>
+      <button class="btn" type="submit" id="fbPrev"><svg class="i"><use href="#i-search"/></svg> Vorschau</button>
+      <div id="fbResult" class="fb-result"></div>
+      <button class="btn primary" type="button" id="fbGo" hidden><svg class="i"><use href="#i-check"/></svg> Jetzt einsortieren</button>
+      <p class="error" id="fbError"></p>
+    </form>
+  </div>
+</div>
+
+<div id="elevBadge" class="elev" hidden title="Admin-Modus aktiv"><svg class="i"><use href="#i-unlock"/></svg> <span></span></div>
+<div id="overlay" class="overlay" hidden><div class="spinner"></div><p id="overlayText"></p></div>
+<div id="toast" class="toast" hidden></div>
+</body>
+</html>

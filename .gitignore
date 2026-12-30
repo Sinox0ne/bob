@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.env
+admin.json
+indexers.json
+notify.json

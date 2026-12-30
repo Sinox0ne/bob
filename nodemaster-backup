@@ -1,0 +1,672 @@
+#!/usr/bin/env python3
+"""bob – Backup mit restic (liegt in /usr/local/sbin, gehört root).
+
+Läuft als root, weil manche App-Daten (Datenbanken, Docker) nur für root lesbar sind.
+Das Dashboard ruft es per sudo auf; jeder Befehl prüft seine Argumente selbst.
+
+  run                         Backup jetzt ausführen (auch vom Timer genutzt)
+  config                      neue Einstellungen als JSON von stdin übernehmen
+  show                        Einstellungen anzeigen (Zugangsdaten maskiert)
+  password                    restic-Passwort anzeigen (für die Wiederherstellung!)
+  snapshots <ziel-nr>         Sicherungen eines Ziels als JSON
+  restore <ziel-nr> <id> <zielordner> [pfad]
+                              Sicherung (oder nur einen Pfad daraus) in einen NEUEN Ordner zurückholen
+"""
+import datetime
+import fcntl
+import json
+import os
+import pwd
+import re
+import secrets
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ETC = Path("/etc/nodemaster")
+CFG_FILE = ETC / "backup.json"
+PASS_FILE = ETC / "restic.pass"
+STATE = Path("/var/lib/nodemaster")
+STATUS_FILE = STATE / "backup-status.json"
+DUMPS = STATE / "dumps"
+EVENTS = STATE / "events.jsonl"
+LOCK = Path("/run/nodemaster-backup.lock")
+TIMER = Path("/etc/systemd/system/nodemaster-backup.timer")
+
+
+def owner():
+    """Wem gehört bob auf diesem PC? (steht in der Helfer-Konfiguration, die der Installer anlegt)"""
+    try:
+        m = re.search(r"^USER=(\S+)", Path("/etc/nodemaster-helper.conf").read_text(), re.M)
+        u = pwd.getpwnam(m.group(1)) if m else pwd.getpwuid(1000)
+    except (OSError, KeyError):
+        u = pwd.getpwuid(1000)
+    return u.pw_name, u.pw_dir
+
+
+USER, HOME = owner()
+HOST = os.uname().nodename
+
+SOURCE_PREFIXES = ("/home/", "/DATA/", "/media/", "/var/lib/casaos/", "/etc/", "/opt/", "/srv/", "/var/lib/docker/volumes/")
+LOCAL_REPO_PREFIXES = ("/media/", "/mnt/", "/DATA/")
+REMOTE_REPO_RE = re.compile(r"^(sftp|rest|s3|b2|azure|gs|swift|rclone):\S+$")
+ENV_KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
+SNAP_RE = re.compile(r"^[0-9a-f]{8,64}$")
+
+DEFAULT = {
+    "enabled": True,
+    "time": "03:30",
+    "sources": [],
+    "excludes": ["/DATA/AppData/jellyfin/cache", "**/transcodes", "**/.cache", "**/*.log", "**/logs", "*.nma-part"],
+    "targets": [],          # [{"name": "...", "repo": "/media/.../Backup", "env": {"KEY": "wert"}}]
+    "keep": {"daily": 7, "weekly": 4, "monthly": 6},
+    "dumps": True,
+}
+
+
+# ---------------------------------------------------------------- Hilfen
+
+def say(msg):
+    print(msg, flush=True)
+
+
+def event(kind, **data):
+    try:
+        STATE.mkdir(parents=True, exist_ok=True)
+        with open(EVENTS, "a") as f:
+            f.write(json.dumps({"ts": time.time(), "kind": kind, **data}) + "\n")
+        os.chmod(EVENTS, 0o644)
+    except OSError:
+        pass
+
+
+def load_cfg():
+    cfg = json.loads(json.dumps(DEFAULT))
+    if CFG_FILE.exists():
+        cfg.update(json.loads(CFG_FILE.read_text()))
+    return cfg
+
+
+def password():
+    ETC.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not PASS_FILE.exists():
+        PASS_FILE.write_text(secrets.token_urlsafe(24) + "\n")
+        os.chmod(PASS_FILE, 0o600)
+    return PASS_FILE.read_text().strip()
+
+
+def restic_env(target):
+    env = {**os.environ, "RESTIC_PASSWORD_FILE": str(PASS_FILE), "RESTIC_REPOSITORY": target["repo"],
+           "RESTIC_CACHE_DIR": "/var/cache/restic"}
+    env.update(target.get("env") or {})
+    return env
+
+
+def restic(target, *args, capture=True, timeout=None):
+    return subprocess.run(["restic", *args], env=restic_env(target), capture_output=capture, text=True, timeout=timeout)
+
+
+def write_status(st):
+    STATE.mkdir(parents=True, exist_ok=True)
+    tmp = STATUS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st))
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, STATUS_FILE)
+
+
+def masked_repo(repo):
+    # Zugangsdaten, die jemand in die URL geschrieben hat, nicht anzeigen
+    return re.sub(r"//[^/@]+@", "//***@", repo)
+
+
+# ---------------------------------------------------------------- Einstellungen
+
+def validate(new):
+    cfg = load_cfg()
+    if "enabled" in new:
+        cfg["enabled"] = bool(new["enabled"])
+    if "dumps" in new:
+        cfg["dumps"] = bool(new["dumps"])
+    if "time" in new:
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(new["time"])):
+            raise ValueError("Uhrzeit bitte als HH:MM, z. B. 03:30")
+        cfg["time"] = new["time"]
+    if "keep" in new:
+        cfg["keep"] = {k: max(0, min(400, int(new["keep"].get(k, cfg["keep"][k])))) for k in ("daily", "weekly", "monthly")}
+    if "sources" in new:
+        srcs = []
+        for s in new["sources"]:
+            s = os.path.normpath(str(s).strip())
+            if not s or s == ".":
+                continue
+            if ".." in s.split("/") or not (s + "/").startswith(SOURCE_PREFIXES):
+                raise ValueError(f"Quelle nicht erlaubt: {s}")
+            srcs.append(s)
+        if not srcs:
+            raise ValueError("Mindestens eine Quelle angeben")
+        cfg["sources"] = sorted(set(srcs))
+    if "excludes" in new:
+        cfg["excludes"] = [str(e).strip() for e in new["excludes"] if str(e).strip() and "\n" not in str(e)][:200]
+    if "targets" in new:
+        targets = []
+        for i, t in enumerate(new["targets"]):
+            repo = str(t.get("repo", "")).strip()
+            if not repo:
+                continue
+            if repo.startswith("/"):
+                repo = os.path.normpath(repo)
+                if ".." in repo.split("/") or not repo.startswith(LOCAL_REPO_PREFIXES):
+                    raise ValueError(f"Ziel muss unter /media, /mnt oder /DATA liegen: {repo}")
+            elif not REMOTE_REPO_RE.match(repo):
+                raise ValueError(f"Unbekanntes Ziel: {repo} (Ordner oder z. B. sftp:/rest:/s3:/b2:/rclone:)")
+            env = {}
+            old = next((o for o in cfg["targets"] if o["repo"] == repo), {})
+            for k, v in (t.get("env") or {}).items():
+                if not ENV_KEY_RE.match(k):
+                    raise ValueError(f"Ungültige Variable: {k}")
+                # "***" heißt: alten Wert behalten
+                env[k] = old.get("env", {}).get(k, "") if v == "***" else str(v)
+            targets.append({"name": str(t.get("name") or f"Ziel {i + 1}")[:40], "repo": repo, "env": env})
+        if not targets:
+            raise ValueError("Mindestens ein Ziel angeben")
+        cfg["targets"] = targets
+    return cfg
+
+
+def write_timer(cfg):
+    TIMER.write_text(f"""[Unit]
+Description=bob: tägliches Backup
+
+[Timer]
+OnCalendar=*-*-* {cfg['time']}:00
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target
+""")
+    subprocess.run(["systemctl", "daemon-reload"])
+    subprocess.run(["systemctl", "enable" if cfg["enabled"] else "disable", "--now", "nodemaster-backup.timer"],
+                   capture_output=True)
+
+
+def cmd_config():
+    cfg = validate(json.load(sys.stdin))
+    ETC.mkdir(mode=0o700, parents=True, exist_ok=True)
+    CFG_FILE.write_text(json.dumps(cfg, indent=2))
+    os.chmod(CFG_FILE, 0o600)
+    password()
+    write_timer(cfg)
+    say(json.dumps(public(cfg)))
+
+
+def public(cfg):
+    c = json.loads(json.dumps(cfg))
+    for t in c["targets"]:
+        t["repo"] = masked_repo(t["repo"])
+        t["env"] = {k: "***" for k in t["env"]}
+    c["configured"] = CFG_FILE.exists()
+    return c
+
+
+# ---------------------------------------------------------------- Datenbank-Dumps
+
+def docker_json(*args):
+    p = subprocess.run(["docker", *args], capture_output=True, text=True)
+    return json.loads(p.stdout) if p.returncode == 0 and p.stdout.strip() else []
+
+
+def make_dumps():
+    """Saubere Datenbank-Exporte – Rohdateien laufender Datenbanken wären oft unbrauchbar."""
+    DUMPS.mkdir(mode=0o700, parents=True, exist_ok=True)
+    warnings = []
+    names = subprocess.run(["docker", "ps", "--format", "{{.Names}}"], capture_output=True, text=True).stdout.split()
+    for c in docker_json("inspect", *names) if names else []:
+        name, image = c["Name"].lstrip("/"), c["Config"]["Image"].lower()
+        env = dict(e.split("=", 1) for e in c["Config"]["Env"] or [] if "=" in e)
+        out = DUMPS / f"{name}.sql"
+        if re.search(r"(^|/)postgres(:|$)", image) or "postgis" in image:
+            cmd = ["docker", "exec", name, "pg_dumpall", "-U", env.get("POSTGRES_USER", "postgres")]
+        elif re.search(r"(^|/)(mariadb|mysql)(:|$)", image):
+            cmd = ["docker", "exec", name, "sh", "-c",
+                   'export MYSQL_PWD="${MARIADB_ROOT_PASSWORD:-$MYSQL_ROOT_PASSWORD}"; '
+                   'if command -v mariadb-dump >/dev/null; then exec mariadb-dump -uroot --all-databases --single-transaction; '
+                   'else exec mysqldump -uroot --all-databases --single-transaction; fi']
+        elif "vaultwarden" in image:
+            # Eingebauter, sicherer SQLite-Export in den Datenordner (wird mitgesichert)
+            p = subprocess.run(["docker", "exec", name, "/vaultwarden", "backup"], capture_output=True, text=True)
+            data = next((m["Source"] for m in c["Mounts"] if m["Destination"] == "/data"), None)
+            if p.returncode == 0 and data:
+                olds = sorted(Path(data).glob("db_[0-9]*_[0-9]*.sqlite3"))
+                for f in olds[:-2]:          # nur die zwei neuesten Exporte behalten
+                    if re.fullmatch(r"db_\d{8}_\d{6}\.sqlite3", f.name):
+                        f.unlink()
+                say(f"  ✓ {name}: Datenbank-Export")
+            else:
+                warnings.append(f"{name}: Export fehlgeschlagen")
+            continue
+        else:
+            continue
+        with open(str(out) + ".tmp", "w") as f:
+            p = subprocess.run(cmd, stdout=f, stderr=subprocess.PIPE, text=True)
+        if p.returncode == 0 and os.path.getsize(str(out) + ".tmp") > 0:
+            os.replace(str(out) + ".tmp", out)
+            say(f"  ✓ {name}: Datenbank-Dump ({os.path.getsize(out) / 1e6:.1f} MB)")
+        else:
+            os.unlink(str(out) + ".tmp")
+            warnings.append(f"{name}: Dump fehlgeschlagen ({p.stderr.strip()[:120]})")
+            say(f"  ! {name}: Dump fehlgeschlagen: {p.stderr.strip()[:200]}")
+    return warnings
+
+
+# ---------------------------------------------------------------- Backup
+
+def human(n):
+    for u in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1000:
+            return f"{n:.1f} {u}"
+        n /= 1000
+    return f"{n:.1f} PB"
+
+
+GUIDE_NAME = "ANLEITUNG-Wiederherstellen.txt"
+RESTORE_SCRIPT = Path("/usr/local/share/bob/wiederherstellen.sh")     # Vorlage, vom Installer abgelegt
+SYSINFO = DUMPS / "system"
+
+
+def save_system_info():
+    """Was man für einen Neuaufbau braucht, aber nirgends sonst gesichert ist: Platten (fstab + welche Platte welcher
+    Name), Helfer-Einstellungen, udev-Regel, sudoers, Cron, Benutzer-Dienste. Landet mit im Backup."""
+    try:
+        SYSINFO.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for src, name in [("/etc/fstab", "fstab"), ("/etc/nodemaster-helper.conf", "nodemaster-helper.conf"),
+                          ("/etc/udev/rules.d/99-nodemaster-automount.rules", "99-nodemaster-automount.rules"),
+                          ("/etc/sudoers.d/nodemaster-admin", "sudoers-nodemaster-admin")]:
+            if Path(src).exists():
+                shutil.copy2(src, SYSINFO / name)
+        p = subprocess.run(["lsblk", "-o", "NAME,SIZE,FSTYPE,LABEL,UUID,MODEL,SERIAL,MOUNTPOINTS"], capture_output=True, text=True)
+        (SYSINFO / "platten.txt").write_text(p.stdout)
+        p = subprocess.run(["crontab", "-l", "-u", USER], capture_output=True, text=True)
+        (SYSINFO / "crontab.txt").write_text(p.stdout)
+        p = subprocess.run(["docker", "ps", "-a", "--format", "{{.Names}}\t{{.Image}}\t{{.Status}}"], capture_output=True, text=True)
+        (SYSINFO / "container.txt").write_text(p.stdout)
+        # Welche Compose-Projekte gibt es wo? (Projekt, Ordner, Dateien – zum Wiederstarten nach einem Neuaufbau)
+        stacks = {}
+        names = [l.split("\t")[0] for l in p.stdout.splitlines() if l]
+        for c in docker_json("inspect", *names) if names else []:
+            lab = c["Config"].get("Labels") or {}
+            wd, files = lab.get("com.docker.compose.project.working_dir"), lab.get("com.docker.compose.project.config_files")
+            if wd and files:
+                stacks[lab.get("com.docker.compose.project", "")] = (wd, files)
+        (SYSINFO / "stacks.txt").write_text("".join(f"{k}\t{a}\t{b}\n" for k, (a, b) in sorted(stacks.items())))
+    except Exception as e:
+        say(f"  ! Systeminfos nicht vollständig: {e}")
+
+
+def disk_lines():
+    """Datenplatten aus der fstab: (Mountpunkt, Zeile) – für die Anleitung."""
+    res = []
+    try:
+        for line in Path("/etc/fstab").read_text().splitlines():
+            f = line.split()
+            if len(f) >= 4 and not line.lstrip().startswith("#") and f[1].startswith("/media/"):
+                res.append((f[1].replace("\\040", " "), line.strip()))
+    except OSError:
+        pass
+    return res
+
+
+def repo_disk(repo):
+    """Auf welcher Platte liegt das Archiv? → (Mountpunkt, Label, Format) oder None."""
+    if not repo.startswith("/"):
+        return None
+    p = subprocess.run(["findmnt", "-n", "-o", "TARGET,SOURCE,FSTYPE", "--target", repo], capture_output=True, text=True)
+    parts = p.stdout.split()
+    if len(parts) < 3:
+        return None
+    lab = subprocess.run(["lsblk", "-n", "-o", "LABEL", parts[1]], capture_output=True, text=True).stdout.strip()
+    return parts[0], lab, parts[2]
+
+
+def write_guide(target, sources):
+    """Anleitung direkt neben die Backup-Daten legen – damit man im Notfall weiß, was zu tun ist."""
+    repo = target["repo"]
+    srcs = "\n".join(f"    {s}" for s in sources)
+    bk = repo_disk(repo)
+    if bk:
+        mp, lab, fs = bk
+        restore_dir = f"{mp}/Wiederherstellung"
+        dev = f"/dev/disk/by-label/{lab}" if lab else "/dev/sdX1   (Gerät mit:  lsblk -f  heraussuchen)"
+        bk_hint = (f"\n     Das Archiv liegt auf der Platte „{lab or '?'}“ ({fs}), eingebunden unter {mp}.\n"
+                   f"       sudo mkdir -p \"{mp}\"\n"
+                   f"       sudo mount {dev} \"{mp}\"\n"
+                   f"       ls \"{repo}\"        ← hier muss u. a. diese Anleitung liegen")
+    else:
+        restore_dir = "/mnt/Wiederherstellung"
+        bk_hint = "\n     Die Platte mit dem Archiv anschließen und einbinden (Gerät mit:  lsblk -f  heraussuchen)."
+    disks = "\n".join(f"    {m}\n        {l}" for m, l in disk_lines()) or "    (keine gefunden)"
+    text = f"""BOB – BACKUP VON „{HOST}“ WIEDERHERSTELLEN
+==========================================
+(Diese Datei wird bei jedem Backup automatisch erneuert. Stand: {datetime.datetime.now():%d.%m.%Y %H:%M})
+
+Dieser Ordner ist ein Backup-Archiv des Programms "restic". Es ist absichtlich KEINE ZIP-Datei:
+  * Jedes Backup speichert nur das, was sich geändert hat – trotzdem ist jede Sicherung vollständig.
+    Dadurch passen viele Sicherungen (Tage/Wochen/Monate) auf kaum mehr Platz als eine einzige.
+  * Alles ist verschlüsselt. Ohne das Backup-Passwort kann niemand etwas lesen – auch du nicht!
+  * Die Dateien in data/, index/, keys/, snapshots/ … NICHT anfassen, umbenennen oder löschen.
+
+DAS WICHTIGSTE: DAS BACKUP-PASSWORT
+  Es steht auf {HOST} in /etc/nodemaster/restic.pass und im Dashboard unter
+  System → Backup → "Backup-Passwort". Schreib es auf Papier und bewahre es getrennt auf.
+  Ist der Server kaputt und das Passwort weg, ist dieses Backup wertlos.
+
+AM EINFACHSTEN: DAS FERTIGE SKRIPT
+  Neben dieser Datei liegt „WIEDERHERSTELLEN.sh“. Es erledigt den kompletten Neuaufbau (Punkt C)
+  Schritt für Schritt und fragt vor jedem Schritt nach. Auf dem frisch installierten Ubuntu
+  (Benutzer „{USER}“) die Backup-Platte einbinden (siehe C, Schritt 3) und dann – OHNE sudo:
+       bash "{repo}/WIEDERHERSTELLEN.sh"
+  Erst nur ansehen, was es tun würde (ändert nichts):
+       bash "{repo}/WIEDERHERSTELLEN.sh" --probe
+
+Archiv-Ort:  {repo}
+Gesichert werden:
+{srcs}
+
+
+A) EINZELNE DATEIEN ODER ORDNER ZURÜCKHOLEN (Server läuft noch)
+-----------------------------------------------------------------
+  1. Dashboard öffnen → Tab "System" → Karte "Backup" → "Sicherungen & Wiederherstellen".
+  2. Die gewünschte Sicherung (Datum/Uhrzeit) antippen.
+  3. "Alles wiederherstellen" oder "Nur einen Ordner / eine Datei" wählen.
+  4. Es entsteht ein NEUER Ordner "Wiederherstellung_<id>_<datum>". Deine aktuellen Dateien
+     werden NICHT überschrieben. Im Tab "Dateien" kopierst du dann zurück, was du brauchst.
+  Wichtig bei App-Daten (Nextcloud, Paperless, Vaultwarden …): den Container vorher im
+  Dashboard STOPPEN, Ordner zurückkopieren, Container wieder starten.
+
+
+B) OHNE DASHBOARD – IM TERMINAL (z. B. neu installierter Server oder anderer Linux-PC)
+-----------------------------------------------------------------------------------
+  1. Die Platte mit diesem Ordner anschließen. restic installieren:
+       sudo apt install restic
+
+  2. Sicherungen anzeigen (fragt nach dem Backup-Passwort):
+       sudo restic -r "{repo}" snapshots
+
+  3a. Alles der neuesten Sicherung in einen neuen Ordner holen:
+       sudo restic -r "{repo}" restore latest --target "{restore_dir}"
+      Statt "latest" geht auch eine ID aus Schritt 2 (z. B. 1a2b3c4d).
+
+  3b. Nur einen Ordner holen, z. B.:
+       sudo restic -r "{repo}" restore latest --target "{restore_dir}" --include {sources[0]}
+
+  3c. Zum Stöbern wie einen USB-Stick einhängen (Fenster offen lassen, Strg+C beendet):
+       sudo mkdir -p /mnt/backup
+       sudo restic -r "{repo}" mount /mnt/backup
+      Dann in einem zweiten Terminal:  sudo ls /mnt/backup/snapshots/latest/
+
+  Die Dateien liegen danach mit ihrem kompletten Pfad im Zielordner, z. B.
+     {restore_dir}{sources[0]}/...
+
+
+C) KOMPLETTER NEUAUFBAU NACH TOTALAUSFALL (neuer PC / Linux neu installiert)
+----------------------------------------------------------------------------
+  Das macht „WIEDERHERSTELLEN.sh“ alles für dich. Das Backup-Passwort bereithalten!
+
+  1. LINUX NEU INSTALLIEREN – Benutzername wieder „{USER}“ (sonst stimmen die Pfade nicht).
+
+  2. restic INSTALLIEREN
+       sudo apt update && sudo apt install -y restic rsync curl
+
+  3. DIE BACKUP-PLATTE EINBINDEN{bk_hint}
+
+  4. DAS SKRIPT STARTEN – OHNE sudo
+       bash "{repo}/WIEDERHERSTELLEN.sh"
+     Es holt alles nach {restore_dir}, kopiert es an den alten Platz, installiert bob und startet die
+     Container. Vor jedem Schritt fragt es nach.
+
+  Von Hand geht es auch:
+       sudo restic -r "{repo}" restore latest --target "{restore_dir}"
+     danach die Ordner von oben („Gesichert werden“) aus {restore_dir} zurückkopieren und bob installieren:
+       bash {HOME}/.local/share/nodemaster-admin/paket/install.sh
+     Welche Container vorher liefen:  {restore_dir}/var/lib/nodemaster/dumps/system/container.txt
+
+  DEINE DATENPLATTEN (Stand dieses Backups)
+{disks}
+
+D) DATENBANKEN AUS DEN EXPORTEN EINSPIELEN (nur bei Bedarf)
+-----------------------------------------------------------
+  Vor jedem Backup werden die Datenbanken sauber exportiert. Sie liegen in der Sicherung unter
+     /var/lib/nodemaster/dumps/<containername>.sql
+  Container mit der Datenbank starten, dann (Namen anpassen):
+
+  PostgreSQL (z. B. Paperless, Immich):
+     sudo docker exec -i <container> psql -U <benutzer> -d postgres < <containername>.sql
+
+  MariaDB/MySQL (z. B. Nextcloud):
+     sudo docker exec -i <container> sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"' < <containername>.sql
+
+  Vaultwarden: im Datenordner liegen Exporte "db_JJJJMMTT_HHMMSS.sqlite3".
+     Container stoppen, den neuesten Export über "db.sqlite3" kopieren, Container starten.
+
+Im Zweifel: erst in einen neuen Ordner wiederherstellen (nie direkt über die Originale)
+und dir helfen lassen – es geht dabei nichts kaputt.
+"""
+    try:        # restic legt den Ordner nur für root an – der Besitzer muss Anleitung + Skript aber öffnen können (Daten bleiben root)
+        os.chown(repo, pwd.getpwnam(USER).pw_uid, -1)
+    except (OSError, KeyError):
+        pass
+    try:
+        f = Path(repo) / GUIDE_NAME
+        f.write_text(text)
+        os.chmod(f, 0o644)
+    except OSError as e:
+        say(f"  ! Anleitung konnte nicht abgelegt werden: {e}")
+    # Das Wiederherstellungs-Skript unverschlüsselt daneben legen – im Ernstfall ist der Server ja weg
+    try:
+        if RESTORE_SCRIPT.is_file():
+            dst = Path(repo) / "WIEDERHERSTELLEN.sh"
+            t = RESTORE_SCRIPT.read_text()
+            lst = "\n".join("  " + shlex.quote(x) for x in sources if x != str(DUMPS))
+            for k, v in (("@HOST@", HOST), ("@USER@", USER), ("@HOME@", HOME), ("@SOURCES@", lst)):
+                t = t.replace(k, v)
+            dst.write_text(t)
+            os.chmod(dst, 0o755)
+    except OSError as e:
+        say(f"  ! Wiederherstellungs-Skript konnte nicht abgelegt werden: {e}")
+
+
+def backup_target(target, sources, excludes, keep, weekly_check):
+    res = {"name": target["name"], "repo": masked_repo(target["repo"]), "ok": False}
+    if target["repo"].startswith(("/media/", "/mnt/")):
+        # Ist die Platte nicht eingebunden, würde restic in den leeren Ordner auf der Systemplatte schreiben
+        # und sie volllaufen lassen → irgendein Ordner über dem Archiv (unterhalb von /media bzw. /mnt) muss ein Laufwerk sein.
+        above = [p for p in Path(target["repo"]).parents if len(p.parts) > 2]
+        if not any(os.path.ismount(p) for p in above):
+            res["error"] = f"Ziel-Laufwerk nicht eingebunden: {target['repo']}"
+            return res
+    if target["repo"].startswith("/"):
+        Path(target["repo"]).parent.mkdir(parents=True, exist_ok=True)
+    if restic(target, "cat", "config", timeout=120).returncode != 0:
+        say(f"  Lege neues Backup-Archiv an: {res['repo']}")
+        p = restic(target, "init", timeout=300)
+        if p.returncode:
+            res["error"] = "Archiv anlegen fehlgeschlagen: " + (p.stderr.strip() or p.stdout.strip())[-300:]
+            return res
+    if target["repo"].startswith("/"):
+        write_guide(target, sources)
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as ex:
+        ex.write("\n".join(excludes) + "\n")
+    args = ["backup", "--json", "--tag", "nodemaster", "--host", os.uname().nodename,
+            "--exclude-caches", "--exclude-file", ex.name, *sources]
+    proc = subprocess.Popen(["restic", *args], env=restic_env(target), stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True)
+    last, summary, errors = 0, None, 0
+    for line in proc.stdout:
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
+        if m.get("message_type") == "status" and time.time() - last > 15:
+            last = time.time()
+            say(f"  … {m.get('percent_done', 0) * 100:.0f} % · {m.get('files_done', 0)} Dateien · "
+                f"{human(m.get('bytes_done', 0))} von {human(m.get('total_bytes', 0))}")
+        elif m.get("message_type") == "error":
+            errors += 1
+            if errors <= 10:
+                say(f"  ! nicht lesbar: {m.get('item') or m.get('error', {}).get('message', '')}")
+        elif m.get("message_type") == "summary":
+            summary = m
+    err = proc.stderr.read()
+    rc = proc.wait()
+    os.unlink(ex.name)
+    if rc not in (0, 3) or not summary:
+        res["error"] = (err.strip() or f"restic Fehler {rc}")[-400:]
+        return res
+    res.update(ok=True, warnings=errors, snapshot=summary.get("snapshot_id", "")[:8],
+               added=summary.get("data_added", 0), files=summary.get("total_files_processed", 0),
+               bytes=summary.get("total_bytes_processed", 0), seconds=summary.get("total_duration", 0))
+    say(f"  ✓ Sicherung {res['snapshot']}: {res['files']} Dateien, {human(res['bytes'])}, neu hinzugekommen {human(res['added'])}"
+        + (f", {errors} Dateien nicht lesbar" if errors else ""))
+    say("  Alte Sicherungen aufräumen …")
+    k = keep
+    p = restic(target, "forget", "--tag", "nodemaster", "--keep-daily", str(k["daily"]), "--keep-weekly",
+               str(k["weekly"]), "--keep-monthly", str(k["monthly"]), "--prune", timeout=6 * 3600)
+    if p.returncode:
+        say("  ! Aufräumen fehlgeschlagen: " + p.stderr.strip()[-200:])
+    if weekly_check:
+        say("  Wöchentliche Prüfung des Archivs (Stichprobe) …")
+        p = restic(target, "check", "--read-data-subset=3%", timeout=6 * 3600)
+        res["check"] = p.returncode == 0
+        say("  ✓ Archiv in Ordnung" if p.returncode == 0 else "  ! ARCHIV-PRÜFUNG FEHLGESCHLAGEN: " + p.stdout[-300:])
+    p = restic(target, "snapshots", "--json", "--tag", "nodemaster", timeout=600)
+    try:
+        res["snapshots"] = len(json.loads(p.stdout or "[]"))
+    except ValueError:
+        pass
+    p = restic(target, "stats", "--mode", "raw-data", "--json", timeout=1800)
+    try:
+        res["repo_size"] = json.loads(p.stdout).get("total_size")
+    except ValueError:
+        pass
+    return res
+
+
+def cmd_run():
+    STATE.mkdir(parents=True, exist_ok=True)
+    lock = open(LOCK, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("Es läuft bereits ein Backup.")
+    cfg = load_cfg()
+    if not CFG_FILE.exists() or not cfg["targets"]:
+        sys.exit("Backup ist noch nicht eingerichtet.")
+    password()
+    started = time.time()
+    old = json.loads(STATUS_FILE.read_text()) if STATUS_FILE.exists() else {}
+    write_status({**old, "running": True, "started": started})
+    say(f"Backup gestartet {datetime.datetime.now():%d.%m.%Y %H:%M}")
+    warnings = []
+    sources = [s for s in cfg["sources"] if Path(s).exists()]
+    for s in set(cfg["sources"]) - set(sources):
+        warnings.append(f"Quelle fehlt: {s}")
+        say(f"  ! Quelle nicht gefunden: {s}")
+    if cfg["dumps"]:
+        say("Datenbanken exportieren …")
+        warnings += make_dumps()
+    save_system_info()
+    sources.append(str(DUMPS))
+    weekly = datetime.date.today().weekday() == 6
+    results = []
+    for t in cfg["targets"]:
+        say(f"Sichere nach „{t['name']}“ ({masked_repo(t['repo'])}) …")
+        r = backup_target(t, sources, cfg["excludes"], cfg["keep"], weekly)
+        if not r["ok"]:
+            say(f"  ✗ FEHLER: {r['error']}")
+        results.append(r)
+    ok = all(r["ok"] for r in results)
+    warn = bool(warnings) or any(r.get("warnings") for r in results)
+    st = {"running": False, "started": started, "ended": time.time(), "state": "error" if not ok else "warn" if warn else "ok",
+          "targets": results, "warnings": warnings[:20],
+          "last_ok": time.time() if ok else old.get("last_ok")}
+    write_status(st)
+    event("backup-ok" if ok else "backup-error", state=st["state"],
+          message="; ".join([r.get("error", "") for r in results if not r["ok"]] + warnings)[:400],
+          added=sum(r.get("added", 0) for r in results))
+    say("✓ Backup fertig" + (" (mit Warnungen)" if warn else "") if ok else "✗ Backup fehlgeschlagen")
+    sys.exit(0 if ok else 1)
+
+
+# ---------------------------------------------------------------- Ansehen / Wiederherstellen
+
+def target_nr(arg):
+    cfg = load_cfg()
+    try:
+        return cfg["targets"][int(arg)]
+    except (ValueError, IndexError):
+        sys.exit("Ungültiges Ziel")
+
+
+def cmd_snapshots(arg):
+    t = target_nr(arg)
+    p = restic(t, "snapshots", "--json", "--tag", "nodemaster", timeout=600)
+    if p.returncode:
+        sys.exit(p.stderr.strip()[-300:] or "Fehler")
+    snaps = json.loads(p.stdout or "[]")
+    say(json.dumps([{"id": s["short_id"], "time": s["time"], "paths": s.get("paths", []),
+                     "size": (s.get("summary") or {}).get("total_bytes_processed")} for s in snaps][::-1]))
+
+
+def cmd_restore(nr, snap, dest, include=None):
+    t = target_nr(nr)
+    if not SNAP_RE.match(snap or ""):
+        sys.exit("Ungültige Sicherung")
+    dest = os.path.normpath(dest or "")
+    if ".." in dest.split("/") or not dest.startswith(("/media/", "/DATA/")):
+        sys.exit("Wiederherstellen nur nach /media/… oder /DATA/…")
+    folder = Path(dest) / f"Wiederherstellung_{snap}_{datetime.datetime.now():%Y-%m-%d_%H%M}"
+    folder.mkdir(parents=True)
+    args = ["restore", snap, "--target", str(folder)]
+    if include:
+        if ".." in include.split("/") or not include.startswith("/"):
+            sys.exit("Ungültiger Pfad")
+        args += ["--include", include]
+    say(f"Stelle {snap} wieder her nach {folder} …")
+    p = restic(t, *args, capture=False, timeout=24 * 3600)
+    if p.returncode == 0:
+        say(f"✓ Fertig. Die Dateien liegen in: {folder}")
+        say("  (Originale wurden NICHT überschrieben – bei Bedarf von dort zurückkopieren.)")
+    sys.exit(p.returncode)
+
+
+def main():
+    a = sys.argv[1:]
+    if not a:
+        sys.exit(__doc__)
+    if os.geteuid() != 0:
+        sys.exit("Bitte mit sudo starten.")
+    cmd = a[0]
+    if cmd == "run":
+        return cmd_run()
+    if cmd == "config":
+        try:
+            return cmd_config()
+        except (ValueError, TypeError, AttributeError) as e:
+            sys.exit(str(e))
+    if cmd == "show":
+        return say(json.dumps(public(load_cfg())))
+    if cmd == "password":
+        return say(password())
+    if cmd == "snapshots" and len(a) == 2:
+        return cmd_snapshots(a[1])
+    if cmd == "restore" and len(a) in (4, 5):
+        return cmd_restore(*a[1:])
+    sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

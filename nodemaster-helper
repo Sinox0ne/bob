@@ -1,0 +1,679 @@
+#!/usr/bin/env python3
+"""Node Master – Root-Hilfsprogramm (liegt in /usr/local/sbin, gehört root).
+
+Das Dashboard darf es per sudo aufrufen; jeder Befehl prüft seine Argumente selbst.
+
+  auto <kname>     beim Anstecken (udev/systemd): bekannte Laufwerke einbinden, neue nur melden (ASK_NEW=1)
+  mount <kname> permanent|once [name]
+                   vom Dashboard bestätigt: dauerhaft (fstab) oder nur dieses Mal einbinden
+  suggest <kname>  vorgeschlagenen Namen als JSON (ohne root)
+  blank            leere (unformatierte) Platten als JSON (ohne root)
+  format <kname> ext4|ntfs <name> <seriennr> [ersetzen]
+                   NUR eine völlig leere Platte formatieren (GPT, 1 Partition) und dauerhaft einbinden;
+                   „ersetzen“ erlaubt das auch für eine bekannte, vorher absichtlich geleerte Datenplatte
+  compose-update <projekt> <dienst>
+                   CasaOS-App (/var/lib/casaos/apps/<projekt>) aktualisieren: pull + up -d
+  remove <kname>   abgezogenes Laufwerk sauber aushängen
+  plan <kname>     nur anzeigen, was 'auto' tun würde (ohne root)
+  scan             alle nicht eingebundenen Laufwerke einbinden
+  eject <name>     /media/<user>/<name> aushängen und (bei USB) abschalten
+  smart            SMART-Werte aller Platten als JSON
+  wol              Wake-on-LAN auf allen kabelgebundenen Netzwerkkarten einschalten + Status als JSON
+"""
+import datetime
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+CONF = Path("/etc/nodemaster-helper.conf")
+FSTAB = Path("/etc/fstab")
+EVENTS = Path("/var/lib/nodemaster/events.jsonl")
+LOG = Path("/var/log/nodemaster-helper.log")
+KNAME_RE = re.compile(r"^(sd[a-z]{1,2}\d{0,3}|nvme\d{1,2}n\d{1,2}(p\d{1,3})?)$")
+MOUNTNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+FS_OK = {"ntfs", "ntfs3", "exfat", "ext4", "ext3", "xfs", "btrfs", "vfat"}
+
+
+def conf():
+    c = {"USER": os.environ.get("SUDO_USER", "root"), "UID": "1000", "GID": "1000", "MIN_GB": "50", "PREFIX": "HDD_"}
+    if CONF.exists():
+        for line in CONF.read_text().splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.split("=", 1)
+                c[k.strip()] = v.strip()
+    return c
+
+
+C = conf()
+BASE = Path("/media") / C["USER"]
+
+
+def log(msg):
+    line = f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S}  {msg}"
+    print(line)
+    try:
+        with open(LOG, "a") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
+def event(kind, **data):
+    """Ereignis für das Dashboard (Benachrichtigungen)."""
+    try:
+        EVENTS.parent.mkdir(parents=True, exist_ok=True)
+        with open(EVENTS, "a") as f:
+            f.write(json.dumps({"ts": time.time(), "kind": kind, **data}) + "\n")
+        os.chmod(EVENTS, 0o644)
+        lines = EVENTS.read_text().splitlines()
+        if len(lines) > 500:
+            EVENTS.write_text("\n".join(lines[-300:]) + "\n")
+    except OSError:
+        pass
+
+
+def sh(*cmd, timeout=60):
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return p.returncode, p.stdout.strip(), p.stderr.strip()
+
+
+def lsblk(dev=None):
+    cmd = ["lsblk", "-J", "-b", "-o", "NAME,KNAME,PATH,SIZE,FSTYPE,LABEL,UUID,MOUNTPOINTS,TYPE,TRAN,MODEL,SERIAL,PKNAME,RM,PTTYPE,PARTTYPE"]
+    if dev:
+        cmd.append(dev)
+    rc, out, _ = sh(*cmd)
+    return json.loads(out).get("blockdevices", []) if rc == 0 else []
+
+
+def flat(devs, parent=None):
+    for d in devs:
+        d["parent"] = parent
+        yield d
+        yield from flat(d.get("children") or [], d)
+
+
+def mounts_of(d):
+    return [m for m in (d.get("mountpoints") or []) if m]
+
+
+def fstab_entries():
+    """UUID -> Mountpoint aus /etc/fstab."""
+    res = {}
+    for line in FSTAB.read_text().splitlines():
+        f = line.split()
+        if len(f) >= 2 and not f[0].startswith("#"):
+            m = re.match(r"(?:UUID=|/dev/disk/by-uuid/)(.+)", f[0])
+            if m:
+                res[m.group(1)] = f[1].replace("\\040", " ")
+    return res
+
+
+def used_numbers():
+    """Alle HDD-Nummern, die schon vergeben sind (fstab, Ordner, Labels) – damit nie doppelt."""
+    pre = re.escape(C["PREFIX"])
+    nums = set()
+    texts = list(fstab_entries().values()) + ([p.name for p in BASE.iterdir()] if BASE.exists() else [])
+    texts += [d.get("label") or "" for d in flat(lsblk())]
+    for t in texts:
+        m = re.search(pre + r"(\d+)$", t)
+        if m:
+            nums.add(int(m.group(1)))
+    return nums
+
+
+def free_name(label):
+    pre = C["PREFIX"]
+    taken_dirs = {p.name for p in BASE.iterdir()} if BASE.exists() else set()
+    taken_dirs |= {Path(m).name for m in fstab_entries().values()}
+    if label and re.fullmatch(re.escape(pre) + r"\d+", label) and label not in taken_dirs:
+        return label
+    nums = used_numbers()
+    n = 1
+    while n in nums:
+        n += 1
+    return f"{pre}{n:02d}"
+
+
+def options(fs):
+    u, g = C["UID"], C["GID"]
+    base = "defaults,nofail,noatime,x-systemd.device-timeout=30,x-systemd.mount-timeout=30"
+    if fs in ("ntfs", "ntfs3"):
+        return "ntfs", f"{base},uid={u},gid={g},umask=000"
+    if fs in ("exfat", "vfat"):
+        return fs, f"{base},uid={u},gid={g},umask=000"
+    return fs, base
+
+
+def mount_unit(path):
+    rc, out, _ = sh("systemd-escape", "--path", "--suffix=mount", path)
+    return out
+
+
+def info(kname):
+    if not KNAME_RE.match(kname or ""):
+        raise SystemExit(f"Ungültiges Gerät: {kname}")
+    devs = [d for d in flat(lsblk(f"/dev/{kname}")) if d.get("kname") == kname]
+    return devs[0] if devs else None
+
+
+def decide(kname):
+    """Was soll mit dem Gerät passieren? -> (aktion, details)"""
+    d = info(kname)
+    if not d:
+        return "skip", "Gerät nicht gefunden"
+    fs, uuid, size = (d.get("fstype") or "").lower(), d.get("uuid"), int(d.get("size") or 0)
+    if fs not in FS_OK or not uuid:
+        return "skip", f"kein unterstütztes Dateisystem ({fs or '–'})"
+    if size < 1e9:
+        return "skip", "kleiner als 1 GB (z. B. EFI-Partition)"
+    mps = mounts_of(d)
+    if any(m in ("/", "/boot", "/boot/efi") or m.startswith(("/snap", "/var", "/usr", "/home")) for m in mps):
+        return "skip", "Systemlaufwerk"
+    known = fstab_entries()
+    if uuid in known:
+        target = known[uuid]
+        if target in mps:
+            return "ok", f"bereits eingebunden unter {target}"
+        return "mount-known", target
+    if any(m.startswith(str(BASE) + "/") and Path(m).parent == BASE for m in mps) and not any("devmon" in m for m in mps):
+        # Schon sauber unter /media/<user>/ (z. B. von Hand) – trotzdem dauerhaft machen.
+        return "persist", mps[0]
+    if size >= float(C["MIN_GB"]) * 1e9:
+        return "new", str(BASE / free_name(d.get("label")))
+    label = re.sub(r"[^A-Za-z0-9_.-]", "_", d.get("label") or "") or kname
+    return "usb", str(BASE / f"USB_{label}")
+
+
+def start_mount(target):
+    sh("systemctl", "daemon-reload")
+    rc, _, err = sh("systemctl", "start", mount_unit(target), timeout=120)
+    if rc:
+        rc2, _, err2 = sh("mount", target, timeout=120)
+        if rc2:
+            raise RuntimeError(err2 or err)
+
+
+def unmount_foreign(d, target):
+    for m in mounts_of(d):
+        if m != target:
+            log(f"hänge {d['path']} von {m} aus (fremder Automount)")
+            sh("umount", m)
+
+
+def mount_known(d, kname, target, model):
+    unmount_foreign(d, target)
+    Path(target).mkdir(parents=True, exist_ok=True)
+    start_mount(target)
+    log(f"{kname}: bekanntes Laufwerk eingebunden unter {target}")
+    event("disk-mounted", name=Path(target).name, dev=kname, model=model, new=False)
+
+
+def mount_permanent(d, kname, target, model):
+    fstype, opts = options(d["fstype"].lower())
+    unmount_foreign(d, target)
+    Path(target).mkdir(parents=True, exist_ok=True)
+    shutil.copy2(FSTAB, "/etc/fstab.nodemaster.bak")
+    with open(FSTAB, "a") as f:
+        f.write(f"\n# nodemaster {datetime.date.today()} {model} ({d.get('label') or 'ohne Label'})\n"
+                f"UUID={d['uuid']} {target.replace(' ', chr(92) + '040')} {fstype} {opts} 0 0\n")
+    if not os.path.ismount(target):
+        start_mount(target)
+    log(f"{kname}: NEUES Laufwerk dauerhaft eingebunden unter {target}")
+    event("disk-mounted", name=Path(target).name, dev=kname, model=model, new=True, size=int(d.get("size") or 0))
+
+
+def mount_once(d, kname, target, model):
+    fstype, opts = options(d["fstype"].lower())
+    unmount_foreign(d, target)
+    Path(target).mkdir(parents=True, exist_ok=True)
+    opts = ",".join(o for o in opts.split(",") if not o.startswith("x-systemd"))
+    rc, _, err = sh("mount", "-t", fstype, "-o", opts, d["path"], target)
+    if rc:
+        raise RuntimeError(err)
+    log(f"{kname}: vorübergehend eingebunden unter {target}")
+    event("disk-mounted", name=Path(target).name, dev=kname, model=model, new=False, usb=True)
+
+
+def model_of(d):
+    """Hersteller/Modell steht nur an der ganzen Platte, nicht an der Partition."""
+    if not d:
+        return ""
+    model = (d.get("parent") or {}).get("model") or d.get("model")
+    if not model and d.get("pkname") and KNAME_RE.match(d["pkname"]):
+        model = next((x.get("model") for x in lsblk(f"/dev/{d['pkname']}") if x.get("model")), "")
+    return (model or "").strip()
+
+
+def cmd_auto(kname, dry=False):
+    """Beim Anstecken: bekannte Laufwerke einbinden – neue nur melden (ASK_NEW=1) oder direkt einbinden (ASK_NEW=0)."""
+    time.sleep(0 if dry else 2)          # Gerät kurz zur Ruhe kommen lassen
+    action, detail = decide(kname)
+    d = info(kname)
+    if dry or action in ("skip", "ok"):
+        print(f"{kname}: {action} – {detail}")
+        return
+    model = model_of(d)
+    try:
+        if action == "mount-known":
+            mount_known(d, kname, detail, model)
+        elif C.get("ASK_NEW", "1") == "1":
+            # Neue Platte: nichts eintragen, nur im Dashboard nachfragen. Fremde Automounts (devmon, CasaOS …)
+            # wieder lösen, damit sie dort als „neu“ erscheint – außer sie hängt schon von Hand unter /media/<user>/.
+            if action != "persist":
+                unmount_foreign(d, None)
+            log(f"{kname}: neues Laufwerk gefunden ({model}) – wartet auf Bestätigung im Dashboard")
+            event("disk-new", dev=kname, model=model, size=int(d.get("size") or 0), fs=d.get("fstype"),
+                  label=d.get("label") or "", name=Path(detail).name)
+        elif action in ("new", "persist"):
+            mount_permanent(d, kname, detail, model)
+        elif action == "usb":
+            mount_once(d, kname, detail, model)
+    except Exception as e:
+        log(f"{kname}: FEHLER beim Einbinden: {e}")
+        event("disk-error", dev=kname, model=model, error=str(e)[:300])
+        sys.exit(1)
+
+
+def cmd_suggest(kname):
+    """Für das Dashboard (ohne root): was würde mit dem Gerät passieren, welcher Name ist frei?"""
+    if not KNAME_RE.match(kname or ""):
+        sys.exit("Ungültiges Gerät")
+    action, detail = decide(kname)
+    d = info(kname) or {}
+    print(json.dumps({"kname": kname, "action": action, "name": Path(detail).name if detail.startswith("/") else "",
+                      "detail": detail, "uuid": d.get("uuid"), "model": model_of(d)}))
+
+
+def cmd_mount(kname, mode, name=""):
+    """Vom Dashboard bestätigt: dauerhaft (fstab) oder nur dieses Mal einbinden, optional mit eigenem Namen."""
+    if not KNAME_RE.match(kname or "") or mode not in ("permanent", "once"):
+        sys.exit("Ungültiger Aufruf")
+    action, detail = decide(kname)
+    if action == "skip":
+        sys.exit(f"Wird nicht eingebunden: {detail}")
+    if action == "ok":
+        print(detail)
+        return
+    d = info(kname)
+    model = model_of(d)
+    if action == "mount-known":
+        mount_known(d, kname, detail, model)
+        print(f"Eingebunden unter {detail}")
+        return
+    target = detail
+    if name and name != Path(detail).name:
+        if not MOUNTNAME_RE.match(name):
+            sys.exit("Ungültiger Name – erlaubt sind Buchstaben, Ziffern, _ . -")
+        target = str(BASE / name)
+        t = Path(target)
+        if target in fstab_entries().values() or os.path.ismount(t) or (t.is_dir() and any(t.iterdir())):
+            sys.exit(f"Der Name {name} ist schon vergeben")
+    try:
+        (mount_permanent if mode == "permanent" else mount_once)(d, kname, target, model)
+    except Exception as e:
+        log(f"{kname}: FEHLER beim Einbinden: {e}")
+        event("disk-error", dev=kname, model=model, error=str(e)[:300])
+        sys.exit(f"Fehler: {e}")
+    print(f"Eingebunden unter {target}" + (" (dauerhaft)" if mode == "permanent" else " (bis zum Abziehen/Neustart)"))
+
+
+def cmd_remove(kname):
+    if not KNAME_RE.match(kname or ""):
+        return
+    for line in Path("/proc/mounts").read_text().splitlines():
+        src, mp = line.split()[:2]
+        if src == f"/dev/{kname}":
+            mp = mp.replace("\\040", " ")
+            sh("umount", "-l", mp)
+            log(f"{kname}: abgezogen – {mp} ausgehängt")
+            event("disk-removed", name=Path(mp).name, dev=kname)
+            if Path(mp).name.startswith("USB_"):
+                try:
+                    Path(mp).rmdir()
+                except OSError:
+                    pass
+
+
+def cmd_scan():
+    for d in flat(lsblk()):
+        if d.get("type") in ("part", "disk") and d.get("fstype") and KNAME_RE.match(d.get("kname") or ""):
+            action, detail = decide(d["kname"])
+            if action not in ("skip", "ok"):
+                cmd_auto(d["kname"])
+
+
+# ---------------------------------------------------------------- Leere Platten formatieren
+# Absichtlich streng: nur GANZE Platten ohne Partition, ohne Dateisystem, ohne jede Signatur, nicht eingebunden,
+# nicht in Benutzung. Platten mit irgendwelchen Daten werden nie angeboten und nie formatiert.
+DISK_RE = re.compile(r"^(sd[a-z]{1,2}|nvme\d{1,2}n\d{1,2})$")
+NEWNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$")     # ext4-Label: max. 16 Zeichen
+MSR = "e3c9e316-0b5c-4db8-817d-f92df00215ae"                       # GPT-Typ „Microsoft reserved“
+
+
+def blank_check(kname, deep=False, allow_known=False):
+    """(ok, grund, gerät). deep=True (nur als root): zusätzlich mit wipefs nach Signaturen suchen.
+    allow_known=True: auch eine bekannte Datenplatte zulassen – NUR für „format … ersetzen“, wenn sie absichtlich
+    geleert wurde (z. B. NTFS → ext4). Lesbarkeit und „keine Signatur“ werden trotzdem geprüft."""
+    if not DISK_RE.match(kname or ""):
+        return False, "keine ganze Platte", None
+    devs = [d for d in lsblk(f"/dev/{kname}") if d.get("kname") == kname]
+    if not devs:
+        return False, "Gerät nicht gefunden", None
+    d = devs[0]
+    if d.get("type") != "disk":
+        return False, "keine Platte", d
+    # Einzige Ausnahme: die winzige „Microsoft reserved“-Partition, die Windows beim Initialisieren anlegt (ohne Daten)
+    kids = d.get("children") or []
+    if any((c.get("parttype") or "").lower() != MSR or c.get("fstype") or int(c.get("size") or 0) > 128 * 2**20
+           or c.get("children") for c in kids):
+        return False, "hat Partitionen", d
+    if d.get("fstype"):
+        return False, f"hat ein Dateisystem ({d['fstype']})", d
+    if int(d.get("size") or 0) < 1e9:
+        return False, "kleiner als 1 GB", d
+    own = re.compile(rf"^/dev/{kname}(p?\d+)?$")       # die Platte selbst oder eine ihrer Partitionen
+    if mounts_of(d) or any(own.match(l.split()[0]) for l in Path("/proc/mounts").read_text().splitlines()):
+        return False, "ist eingebunden", d
+    holders = Path(f"/sys/block/{kname}/holders")
+    if holders.exists() and any(holders.iterdir()):
+        return False, "wird benutzt (RAID/LVM)", d
+    if f"/dev/{kname}" in Path("/proc/swaps").read_text():
+        return False, "wird als Auslagerung benutzt", d
+    if not allow_known and (d.get("serial") or "").strip() in known_serials():
+        # bob hat eine Inhaltsliste dieser Platte → sie hatte Daten. Fehlende Partitionen = Lesefehler, nicht „leer“.
+        return False, "bekannte Datenplatte (bob hat eine Inhaltsliste) – Partitionstabelle nur nicht lesbar", d
+    if deep:
+        # Lässt sich der Anfang überhaupt lesen? Bei Hardware-/Anschlussfehlern sieht eine volle Platte sonst leer aus.
+        try:
+            with open(f"/dev/{kname}", "rb", buffering=0) as f:
+                f.read(1024 * 1024)
+        except OSError as e:
+            return False, f"Platte nicht lesbar ({e.strerror}) – Anschluss/Platte prüfen", d
+        rc, out, err = sh("wipefs", "-n", "-J", f"/dev/{kname}")
+        if rc:
+            return False, f"Prüfung fehlgeschlagen: {err}", d
+        sigs = [s.get("type") for s in (json.loads(out or "{}").get("signatures") or [])]
+        if any(s not in ("gpt", "PMBR", "dos") for s in sigs):
+            return False, f"enthält Daten-Signaturen ({', '.join(sigs)})", d
+        for c in kids:          # auch in der MSR-Partition darf nichts stehen
+            rc, out, err = sh("wipefs", "-n", "-J", c["path"])
+            if rc or (json.loads(out or "{}").get("signatures") or []):
+                return False, f"{c['path']} ist nicht leer", d
+    return True, "", d
+
+
+def known_serials():
+    """Seriennummern aller Platten mit bob-Inhaltsliste (~/.config/nodemaster-admin/inventar/*.txt)."""
+    res = set()
+    for f in (Path("/home") / C["USER"] / ".config/nodemaster-admin/inventar").glob("*.txt"):
+        try:
+            m = re.search(r"Seriennr\.\s*([^\s·]+)", f.read_text(errors="replace")[:600])
+        except OSError:
+            continue
+        if m:
+            res.add(m.group(1).strip())
+    return res
+
+
+def cmd_blank():
+    """Für das Dashboard (ohne root): angesteckte, völlig leere Platten."""
+    res = []
+    # Vorschlag: Name einer fehlenden (ausgebauten) Platte, sonst nächster freier HDD_xx
+    missing = sorted({Path(m).name for u, m in fstab_entries().items() if Path(m).parent == BASE and stale_fstab(Path(m).name)
+                      and not name_taken(Path(m).name)})
+    for d in lsblk():
+        if d.get("type") == "disk" and DISK_RE.match(d.get("kname") or ""):
+            ok, _, x = blank_check(d["kname"])
+            if ok:
+                res.append({"kname": d["kname"], "size": int(d.get("size") or 0), "model": (d.get("model") or "").strip(),
+                            "serial": (d.get("serial") or "").strip(), "tran": d.get("tran") or "",
+                            "pttype": d.get("pttype") or "", "name": missing[0] if missing else free_name(None),
+                            "replaces": missing})
+    print(json.dumps(res))
+
+
+def stale_fstab(name):
+    """fstab-Einträge für /media/<user>/<name>, deren Platte NICHT mehr angeschlossen ist (Ersatz für kaputte Platte)."""
+    t = str(BASE / name)
+    return [u for u, m in fstab_entries().items() if m == t and not Path(f"/dev/disk/by-uuid/{u}").exists()]
+
+
+def name_taken(name):
+    t = BASE / name
+    in_fstab = str(t) in fstab_entries().values()
+    # Name einer fehlenden Platte (z. B. ausgebaut) darf wiederverwendet werden – Ordner muss leer sein
+    if in_fstab and len(stale_fstab(name)) != sum(1 for m in fstab_entries().values() if m == str(t)):
+        return True
+    if os.path.ismount(t) or (t.is_dir() and any(t.iterdir())):
+        return True
+    return any((x.get("label") or "").lower() == name.lower() for x in flat(lsblk()))
+
+
+def retire_fstab(name):
+    """Alte fstab-Zeilen der fehlenden Platte auskommentieren (Sicherung /etc/fstab.nodemaster.bak)."""
+    old = set(stale_fstab(name))
+    if not old:
+        return
+    shutil.copy2(FSTAB, "/etc/fstab.nodemaster.bak")
+    lines = []
+    for line in FSTAB.read_text().splitlines():
+        m = re.match(r"\s*(?:UUID=|/dev/disk/by-uuid/)(\S+)", line)
+        if m and m.group(1) in old:
+            line = f"# ersetzt {datetime.date.today()} (Platte fehlte): {line}"
+        lines.append(line)
+    FSTAB.write_text("\n".join(lines) + "\n")
+    log(f"fstab: alter Eintrag für {name} ({', '.join(old)}) auskommentiert")
+
+
+def wait_for(path, secs=20):
+    for _ in range(secs * 2):
+        if Path(path).exists():
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def cmd_format(kname, fs, name, serial, mode=""):
+    """Leere Platte: GPT + eine Partition, ext4 (Server) oder NTFS (auch für Windows), dann dauerhaft einbinden.
+    mode „ersetzen“: auch eine bekannte (vorher absichtlich geleerte) Datenplatte neu anlegen – nur per Terminal."""
+    say = lambda m: print(m, flush=True)
+    if mode not in ("", "ersetzen"):
+        sys.exit("Unbekannte Option – erlaubt ist nur „ersetzen“")
+    if fs not in ("ext4", "ntfs"):
+        sys.exit("Format muss ext4 oder ntfs sein")
+    if not NEWNAME_RE.match(name or ""):
+        sys.exit("Ungültiger Name – 1 bis 16 Zeichen, nur Buchstaben, Ziffern, _ und -")
+    ok, why, d = blank_check(kname, deep=True, allow_known=(mode == "ersetzen"))
+    if not ok:
+        sys.exit(f"Nicht formatiert: /dev/{kname} {why}")
+    if mode == "ersetzen":
+        log(f"{kname}: ERSETZEN einer bekannten Platte ausdrücklich verlangt (Seriennr. {serial})")
+    # Gerätename kann sich nach Abziehen/Anstecken ändern – die Seriennummer muss zur angezeigten Platte passen
+    if (d.get("serial") or "").strip() != (serial or "").strip():
+        sys.exit("Nicht formatiert: Seriennummer passt nicht (Platte wurde umgesteckt?) – bitte Seite neu laden")
+    if name_taken(name):
+        sys.exit(f"Der Name {name} ist schon vergeben")
+    dev, model = f"/dev/{kname}", (d.get("model") or "").strip()
+    size_gb = int(d.get("size") or 0) / 1e9
+    log(f"{kname}: FORMATIEREN als {fs} „{name}“ ({model}, Seriennr. {serial}, {size_gb:.0f} GB)")
+    say(f"Platte: {model} · {size_gb:.0f} GB · Seriennr. {serial} · {dev}")
+
+    say("1/4 Partitionstabelle (GPT) anlegen …")
+    for cmd in (["parted", "-s", dev, "mklabel", "gpt"],
+                ["parted", "-s", "-a", "optimal", dev, "mkpart", name, fs, "1MiB", "100%"]):
+        rc, _, err = sh(*cmd, timeout=120)
+        if rc:
+            log(f"{kname}: FEHLER parted: {err}")
+            sys.exit(f"Fehler beim Partitionieren: {err}")
+    sh("partprobe", dev, timeout=60)
+    sh("udevadm", "settle", timeout=60)
+    part = dev + ("p1" if kname.startswith("nvme") else "1")
+    if not wait_for(part):
+        sys.exit(f"Partition {part} ist nicht erschienen")
+
+    say(f"2/4 Dateisystem {fs.upper()} anlegen (Name „{name}“) …")
+    cmd = (["mkfs.ext4", "-F", "-L", name, "-m", "0", part] if fs == "ext4"
+           else ["mkfs.ntfs", "-f", "-L", name, part])          # -f = Schnellformat, -m 0 = keine Reserve für root
+    rc, out, err = sh(*cmd, timeout=1800)
+    if rc:
+        log(f"{kname}: FEHLER mkfs: {err}")
+        sys.exit(f"Fehler beim Formatieren: {err or out}")
+    sh("udevadm", "settle", timeout=60)
+
+    say("3/4 Dauerhaft einbinden …")
+    pk = Path(part).name
+    p = None
+    for _ in range(20):
+        p = info(pk)
+        if p and p.get("uuid") and p.get("fstype"):
+            break
+        sh("udevadm", "trigger", "--settle", part, timeout=30)
+        time.sleep(0.5)
+    if not p or not p.get("uuid"):
+        sys.exit("Formatiert, aber die neue Partition hat keine UUID – bitte im Dashboard „Einbinden“ benutzen")
+    target = str(BASE / name)
+    try:
+        retire_fstab(name)
+        mount_permanent(p, pk, target, model)
+    except Exception as e:
+        log(f"{pk}: FEHLER beim Einbinden: {e}")
+        sys.exit(f"Formatiert, aber Einbinden fehlgeschlagen: {e}")
+
+    say("4/4 Schreibrechte setzen …")
+    if fs == "ext4":
+        os.chown(target, int(C["UID"]), int(C["GID"]))
+        os.chmod(target, 0o775)
+        lf = Path(target) / "lost+found"
+        if lf.is_dir():
+            os.chmod(lf, 0o700)
+    log(f"{kname}: formatiert ({fs}) und eingebunden unter {target}")
+    event("disk-formatted", name=name, dev=pk, model=model, fs=fs, size=int(d.get("size") or 0))
+    say(f"Fertig: {target} ist bereit.")
+
+
+CASAOS_APPS = Path("/var/lib/casaos/apps")
+PROJECT_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+SERVICE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+
+
+def cmd_compose_update(project, service):
+    """CasaOS-App aktualisieren – deren Compose-Dateien darf nur root lesen. Nur Apps unter /var/lib/casaos/apps."""
+    if not PROJECT_RE.match(project or "") or not SERVICE_RE.match(service or ""):
+        sys.exit("Ungültiger Aufruf")
+    wd = CASAOS_APPS / project
+    f = wd / "docker-compose.yml"
+    if not f.is_file() or f.is_symlink() or wd.resolve().parent != CASAOS_APPS:
+        sys.exit(f"Keine CasaOS-App: {project}")
+    base = ["docker", "compose", "-p", project, "-f", str(f), "--project-directory", str(wd)]
+    for step in (["pull", service], ["up", "-d", service]):
+        print("$ " + " ".join(base[2:] + step), flush=True)
+        rc = subprocess.run(base + step, stderr=subprocess.STDOUT).returncode
+        if rc:
+            sys.exit(rc)
+    log(f"CasaOS-App {project}/{service} aktualisiert")
+
+
+def cmd_eject(name):
+    if not MOUNTNAME_RE.match(name or ""):
+        raise SystemExit("Ungültiger Name")
+    target = BASE / name
+    src = next((l.split()[0] for l in Path("/proc/mounts").read_text().splitlines()
+                if l.split()[1].replace("\\040", " ") == str(target)), None)
+    if not src:
+        raise SystemExit("Nicht eingebunden")
+    rc, _, err = sh("umount", str(target), timeout=120)
+    if rc:
+        raise SystemExit(f"Aushängen nicht möglich (wird noch benutzt?): {err}")
+    disk = next((d.get("pkname") for d in flat(lsblk(src)) if d.get("path") == src), None)
+    if disk and not any(mounts_of(x) for x in flat(lsblk(f"/dev/{disk}"))):
+        sh("udisksctl", "power-off", "-b", f"/dev/{disk}", "--no-user-interaction")
+    log(f"{name}: sicher entfernt")
+    event("disk-ejected", name=name)
+    print("ok")
+
+
+def smart_one(d):
+    dev = d["path"]
+    cmd = ["smartctl", "-j", "-n", "standby", "-a"]
+    if d.get("tran") == "usb":
+        cmd += ["-d", "sat"]
+    try:
+        p = subprocess.run(cmd + [dev], capture_output=True, text=True, timeout=60)
+        j = json.loads(p.stdout or "{}")
+    except Exception as e:
+        return {"dev": dev, "error": str(e)}
+    res = {"dev": dev, "kname": d["kname"], "model": j.get("model_name") or d.get("model"),
+           "serial": j.get("serial_number") or d.get("serial"), "tran": d.get("tran"), "size": int(d.get("size") or 0),
+           "mounts": [m for c in flat(d.get("children") or []) for m in mounts_of(c)] + mounts_of(d)}
+    if (j.get("smartctl", {}).get("exit_status", 0) & 2) and "standby" in json.dumps(j.get("smartctl", {})).lower():
+        res["standby"] = True
+        return res
+    res["passed"] = j.get("smart_status", {}).get("passed")
+    res["temp"] = j.get("temperature", {}).get("current")
+    res["hours"] = j.get("power_on_time", {}).get("hours")
+    attrs = {a["id"]: a.get("raw", {}).get("value") for a in j.get("ata_smart_attributes", {}).get("table", [])}
+    res["realloc"] = attrs.get(5)
+    res["pending"] = attrs.get(197)
+    res["uncorrectable"] = attrs.get(198)
+    res["crc"] = attrs.get(199)
+    nv = j.get("nvme_smart_health_information_log")
+    if nv:
+        res["media_errors"] = nv.get("media_errors")
+        res["wear"] = nv.get("percentage_used")
+    if res["passed"] is None and not attrs and not nv:
+        res["error"] = (j.get("smartctl", {}).get("messages") or [{}])[0].get("string", "keine SMART-Daten")
+    return res
+
+
+def cmd_smart():
+    disks = [d for d in lsblk() if d.get("type") == "disk" and KNAME_RE.match(d.get("kname") or "")]
+    with ThreadPoolExecutor(8) as ex:
+        print(json.dumps(list(ex.map(smart_one, disks))))
+
+
+def cmd_wol():
+    res = []
+    for n in sorted(Path("/sys/class/net").iterdir()):
+        if not (n / "device").exists() or (n / "wireless").exists():
+            continue
+        name = n.name
+        rc, out, _ = sh("ethtool", name)
+        sup = re.search(r"Supports Wake-on:\s*(\S+)", out)
+        if sup and "g" in sup.group(1):
+            sh("ethtool", "-s", name, "wol", "g")
+            rc, out, _ = sh("ethtool", name)
+        cur = re.search(r"\n\s*Wake-on:\s*(\S+)", out)
+        res.append({"iface": name, "mac": (n / "address").read_text().strip(),
+                    "link": (n / "operstate").read_text().strip(), "supports": bool(sup and "g" in sup.group(1)),
+                    "enabled": bool(cur and "g" in cur.group(1))})
+    print(json.dumps(res))
+
+
+def main():
+    a = sys.argv[1:]
+    if not a:
+        sys.exit(__doc__)
+    cmd, arg = a[0], (a[1] if len(a) > 1 else "")
+    if cmd == "plan":
+        return cmd_auto(arg, dry=True)
+    if cmd == "suggest":
+        return cmd_suggest(arg)
+    if cmd == "blank":
+        return cmd_blank()
+    if os.geteuid() != 0:
+        sys.exit("Bitte mit sudo starten.")
+    {"auto": lambda: cmd_auto(arg), "remove": lambda: cmd_remove(arg), "scan": cmd_scan,
+     "eject": lambda: cmd_eject(arg), "smart": cmd_smart, "wol": cmd_wol,
+     "mount": lambda: cmd_mount(arg, *a[2:4]),
+     "format": lambda: cmd_format(arg, *(a[2:6] + ["", "", "", ""])[:4]),
+     "compose-update": lambda: cmd_compose_update(arg, a[2] if len(a) > 2 else "")}.get(cmd, lambda: sys.exit(__doc__))()
+
+
+if __name__ == "__main__":
+    main()
