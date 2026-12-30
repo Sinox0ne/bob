@@ -1988,6 +1988,7 @@ async function loadFinished() {
   setHtml("#fbLicense", !eng ? `<div class="bk-warn">Damit bob Filme und Serien erkennt, braucht es einen <b>TMDB-Schlüssel</b>. ${how}
       ${keyForm}<details class="fb-lic"><summary>Ich habe eine FileBot-Lizenz</summary>${licBtn}</details></div>`
     : eng === "filebot" && soon && !r.tmdb ? `<div class="bk-warn">Die FileBot-Lizenz läuft am ${esc(lic.until)} ab. Mit einem TMDB-Schlüssel macht bob danach selbst weiter. ${how}${keyForm}</div>`
+    : eng === "filebot" && soon ? `<details class="fb-lic" open><summary>Die FileBot-Lizenz läuft am ${esc(lic.until)} ab. Neue Lizenz hier einspielen, sonst erkennt bob die Titel danach selbst.</summary>${licBtn}</details>`
     : eng === "tmdb" ? `<details class="fb-lic"><summary>${lic.until ? `FileBot-Lizenz abgelaufen oder ungültig (${esc(lic.until)}) – bob erkennt die Titel selbst` : "FileBot-Lizenz verwenden (freiwillig)"}</summary>${licBtn}</details>` : "");
   // Eine Karte; bei „ganze Serie“ stecken die Staffel-Karten darunter zum Aufklappen
   const card = (it, i) => `<div class="fb-card ${it.series ? "fb-series" : ""}">
@@ -2247,7 +2248,7 @@ function fbPicker(cands) {
   };
   $("#fbManual").hidden = false;
   $("#fbResult").innerHTML = `<div class="fb-pick">
-      <div class="fb-pick-head">${ic(tv ? "tv" : "film")}<div><b>Welche ${tv ? "Serie" : "Film"} ist es?</b>
+      <div class="fb-pick-head">${ic(tv ? "tv" : "film")}<div><b>${tv ? "Welche Serie" : "Welcher Film"} ist es?</b>
         <small>Es gibt mehrere Titel mit diesem Namen. Tipp auf den richtigen – danach wird nochmal genau geprüft.</small></div></div>
       <div class="fb-pick-list">${cands.map((c) => `
         <div class="fb-cand${c.match ? " best" : ""}" role="button" tabindex="0" data-pick="${c.id}">
