@@ -1974,24 +1974,29 @@ async function loadFinished() {
   if (!r.sort) {      // Ziele und Namen kommen aus Jellyfin – ohne Jellyfin gibt es nichts einzusortieren
     state.fbItems = [];
     setPill("#fbInfo", "warn", "braucht Jellyfin");
-    $("#fbLicense").innerHTML = "";
+    setHtml("#fbLicense", "");
     $("#fbList").innerHTML = emptyBox("info", `Zum Einsortieren braucht bob Jellyfin.<br>Einrichten im Terminal: <span class="mono">bash ~/.local/share/nodemaster-admin/paket/install.sh --jellyfin</span><br>Fertige Downloads findest du solange im Tab „Dateien“.`);
     return;
   }
   state.fbItems = r.items.filter((it) => it.videos);      // nur Ordner/Dateien mit Videos – Programme usw. interessieren hier nicht
-  const lic = r.license;
-  setPill("#fbInfo", lic.ok ? "ok" : "warn", lic.ok ? `FileBot-Lizenz bis ${lic.until || "?"}` : "keine FileBot-Lizenz");
-  $("#fbLicense").innerHTML = lic.ok ? "" : `<div class="bk-warn">FileBot braucht eine Lizenz (filebot.net → „Purchase“). Die Lizenz kommt per E-Mail als Datei <b>FileBot_License_….psm</b>.
-    <div style="margin-top:8px"><button class="btn sm primary" id="fbLicBtn">${ic("key")} Lizenz-Datei einspielen</button></div>
-    <input type="file" id="fbLicFile" accept=".psm,.txt" hidden></div>`;
+  // Titel erkennt FileBot (mit gültiger Lizenz) oder bob selbst über TMDB
+  const lic = r.license, eng = r.engine, soon = lic.ok && lic.until && (new Date(lic.until) - Date.now()) / 864e5 < 14;
+  setPill("#fbInfo", eng && !(soon && !r.tmdb) ? "ok" : "warn", eng === "filebot" ? `FileBot-Lizenz bis ${lic.until || "?"}` : eng ? "erkennt Titel über TMDB" : "TMDB-Schlüssel fehlt");
+  const licBtn = `<button class="btn sm" id="fbLicBtn">${ic("key")} FileBot-Lizenz einspielen</button><input type="file" id="fbLicFile" accept=".psm,.txt" hidden>`;
+  const keyForm = `<form id="fbTmdb" class="find-key"><input name="key" placeholder="TMDB-Schlüssel" aria-label="TMDB-Schlüssel" autocomplete="off" spellcheck="false"><button class="btn sm primary">Speichern</button></form>`;
+  const how = "Kostenlos: themoviedb.org → Konto anlegen → Einstellungen → API → Schlüssel anfordern.";
+  setHtml("#fbLicense", !eng ? `<div class="bk-warn">Damit bob Filme und Serien erkennt, braucht es einen <b>TMDB-Schlüssel</b>. ${how}
+      ${keyForm}<details class="fb-lic"><summary>Ich habe eine FileBot-Lizenz</summary>${licBtn}</details></div>`
+    : eng === "filebot" && soon && !r.tmdb ? `<div class="bk-warn">Die FileBot-Lizenz läuft am ${esc(lic.until)} ab. Mit einem TMDB-Schlüssel macht bob danach selbst weiter. ${how}${keyForm}</div>`
+    : eng === "tmdb" ? `<details class="fb-lic"><summary>${lic.until ? `FileBot-Lizenz abgelaufen oder ungültig (${esc(lic.until)}) – bob erkennt die Titel selbst` : "FileBot-Lizenz verwenden (freiwillig)"}</summary>${licBtn}</details>` : "");
   // Eine Karte; bei „ganze Serie“ stecken die Staffel-Karten darunter zum Aufklappen
   const card = (it, i) => `<div class="fb-card ${it.series ? "fb-series" : ""}">
-      ${posterHtml(it, it.series ? "tv" : guessKind(it.name), lic.ok)}
+      ${posterHtml(it, it.series ? "tv" : guessKind(it.name), !!eng)}
       <div class="fb-info"><div class="dl-name" title="${esc(it.name)}">${esc(prettyName(it.name))}${it.series ? ` <span class="fb-tag">ganze Serie</span>` : ""}</div>
         <div class="dl-meta">${metaSpans([bytes(it.size), it.series ? `${it.seasons} Staffeln · ${it.paths.length} Folgen` : it.group ? `${it.paths.length} Folgen` : it.videos > 1 ? `${it.videos} Videos` : "", ago(it.mtime)])}</div>
         ${it.group ? `<div class="fb-eps" title="${it.series ? "Staffel · Anzahl Folgen" : "Einzeln geladene Folgen – werden zusammen einsortiert"}">${it.episodes.map((e) => `<span>${esc(e)}</span>`).join("")}</div>`
           : `<div class="fb-rel mono" title="${esc(it.name)}">${esc(it.name)}</div>`}
-        <button class="btn primary" data-fb="${i}" ${lic.ok ? "" : "disabled"}>${it.series ? "Ganze Serie einsortieren" : it.group ? "Alle Folgen einsortieren" : "Einsortieren"}</button></div></div>`;
+        <button class="btn primary" data-fb="${i}" ${eng ? "" : "disabled"}>${it.series ? "Ganze Serie einsortieren" : it.group ? "Alle Folgen einsortieren" : "Einsortieren"}</button></div></div>`;
   const idx = new Map(state.fbItems.map((it, i) => [it, i]));
   $("#fbList").innerHTML = state.fbItems.length ? state.fbItems.filter((it) => !it.in_series).map((it) => {
     if (!it.series) return card(it, idx.get(it));
@@ -2002,7 +2007,7 @@ async function loadFinished() {
   }).join("") : emptyBox("done", "Alles einsortiert – keine neuen Filme oder Serien im Download-Ordner");
   wirePosters($("#fbList"));
 }
-// Cover von TheMovieDB (der Server erkennt den Titel mit FileBot und speichert das Bild zwischen)
+// Cover von TheMovieDB (der Server erkennt den Titel und speichert das Bild zwischen)
 const posterUrl = (it, kind) => `/api/dl/poster?${new URLSearchParams({ path: it.path, kind })}`;
 function posterHtml(it, kind, load = true) {
   return `<div class="fb-poster">${ic(kind === "tv" ? "tv" : "film")}${load ? `<img loading="lazy" alt="" src="${esc(posterUrl(it, kind))}">` : ""}</div>`;
@@ -2021,7 +2026,16 @@ function prettyName(n) {
 }
 $("#fbRefresh").addEventListener("click", loadFinished);
 
-document.addEventListener("click", (e) => { if (e.target.id === "fbLicBtn") $("#fbLicFile").click(); });
+document.addEventListener("click", (e) => { if (e.target.closest("#fbLicBtn")) $("#fbLicFile").click(); });
+$("#fbLicense").addEventListener("submit", async (e) => {
+  if (e.target.id !== "fbTmdb") return;
+  e.preventDefault();
+  try {
+    await api("/api/dl/filebot/tmdb", { method: "POST", body: { key: e.target.key.value.trim() } });
+    toast("✓ TMDB-Schlüssel gespeichert");
+    loadFinished();
+  } catch (err) { toast(err.message, true); }
+});
 document.addEventListener("change", async (e) => {
   if (e.target.id !== "fbLicFile" || !e.target.files[0]) return;
   const text = await e.target.files[0].text();
@@ -2044,7 +2058,7 @@ function openSort(it) {
   fbKind(state.fbSel.kind);
   $("#fbModal").hidden = false;
   fbShrinkBusy();
-  if (state.fb.license.ok) $("#fbForm").requestSubmit();     // gleich automatisch Bibliothek/Platte vorschlagen
+  if (state.fb.engine) $("#fbForm").requestSubmit();     // gleich automatisch Bibliothek/Platte vorschlagen
 }
 function fbKind(kind) {
   state.fbSel.kind = kind;
@@ -2111,7 +2125,7 @@ $("#fbForm").addEventListener("submit", async (e) => {
   const dest = $("#fbDest").value;
   if (!dest && !state.fbSel.auto) return ($("#fbError").textContent = "Bitte Bibliothek und Platte wählen.");
   const btn = $("#fbPrev");
-  btn.classList.add("busy"); btn.innerHTML = `${ic("search")} FileBot sucht …`;
+  btn.classList.add("busy"); btn.innerHTML = `${ic("search")} Suche läuft …`;
   const token = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const stopLoader = fbLoader(token);
   try {
@@ -2124,10 +2138,10 @@ $("#fbForm").addEventListener("submit", async (e) => {
       // Nicht sicher → nichts umbenennen, sondern sagen, was nicht passt
       $("#fbManual").hidden = false;
       if (!query && r.guess?.title) $("#fbQuery").placeholder = `z. B. ${r.guess.title}${r.guess.year ? " " + r.guess.year : ""}`;
-      const list = r.unsure.length ? r.unsure : [{ file: state.fbSel.item.name, reason: "FileBot hat nichts Passendes gefunden" }];
+      const list = r.unsure.length ? r.unsure : [{ file: state.fbSel.item.name, reason: "Nichts Passendes gefunden" }];
       if (r.candidates?.length) return fbPicker(r.candidates);
       if (r.similar?.length && !r.unsure.length) return fbSimilar(r);
-      $("#fbResult").innerHTML = `<div class="fb-unsure"><b>${ic("alert")} FileBot ist sich nicht sicher – es wurde nichts umbenannt.</b>
+      $("#fbResult").innerHTML = `<div class="fb-unsure"><b>${ic("alert")} Nicht sicher erkannt – es wurde nichts umbenannt.</b>
           ${list.slice(0, 8).map((u) => `<div class="mono small">${esc(u.file)}<br><span>→ ${esc(u.reason)}</span>
             ${u.ai_reason ? `<div class="fb-ai">${ic("sparkle")} Claude: ${esc(u.ai_reason)}</div>` : ""}
             ${u.suggest ? `<button class="btn sm" type="button" data-suggest="${esc(u.suggest)}">„${esc(u.suggest)}“ übernehmen und neu prüfen</button>` : ""}</div>`).join("")}
@@ -2137,7 +2151,7 @@ $("#fbForm").addEventListener("submit", async (e) => {
           ${list.length > 8 ? `<div class="small">… und ${list.length - 8} weitere</div>` : ""}
           <div class="small">Trag oben den richtigen Titel ein (am besten mit Jahr) und drück nochmal „Vorschau“ – oder sortiere es von Hand ein.</div>
           <button class="btn sm" type="button" id="fbOpenDir">${ic("folder")} Im Dateimanager öffnen</button></div>
-        ${r.moves.length ? `<div class="dim small">Diese Zuordnung hätte FileBot gewählt:</div>` + r.moves.slice(0, 5).map((m) => `<div class="fb-move"><div class="from">${esc(baseName(m.from))}</div><div class="to">→ ${esc(m.to.replace(r.dest + "/", ""))}</div></div>`).join("") : ""}`;
+        ${r.moves.length ? `<div class="dim small">Diese Zuordnung wäre es gewesen:</div>` + r.moves.slice(0, 5).map((m) => `<div class="fb-move"><div class="from">${esc(baseName(m.from))}</div><div class="to">→ ${esc(m.to.replace(r.dest + "/", ""))}</div></div>`).join("") : ""}`;
       return;
     }
     state.fbSel.preview = r.id;
@@ -2258,13 +2272,13 @@ function fbPicker(cands) {
 }
 document.addEventListener("click", (e) => { if (e.target.closest(".fb-cand-link")) e.stopPropagation(); }, true);
 
-// Ladebildschirm während der Vorschau: zeigt, woran FileBot gerade arbeitet (fragt den Server alle 0,7 s)
+// Ladebildschirm während der Vorschau: zeigt den aktuellen Schritt (fragt den Server alle 0,7 s)
 const FB_STEPS = [["search", "Titel suchen"], ["info", "Infos laden"], ["place", "Platz finden"], ["check", "Prüfen"]];
 function fbLoader(token) {
   const t0 = Date.now();
   $("#fbResult").innerHTML = `<div class="fb-load">
       <div class="fbl-anim"><span></span><span></span>${ic(state.fbSel.kind === "tv" ? "tv" : "film")}</div>
-      <div class="fbl-text" id="fblText">FileBot startet …</div>
+      <div class="fbl-text" id="fblText">Es geht los …</div>
       <div class="fbl-steps" id="fblSteps"></div>
       <div class="fbl-time" id="fblTime"></div></div>`;
   let stopped = false;

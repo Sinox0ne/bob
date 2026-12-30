@@ -56,7 +56,7 @@ waehlen() {
     files         "Dateien – Dateimanager und Suche" "${AN[files]}" \
     downloads     "Downloads – JDownloader, SABnzbd" "${AN[downloads]}" \
     find          "  Entdecken – Filme/Serien suchen, Abos (zu Downloads)" "${AN[find]}" \
-    sort          "  Einsortieren – mit FileBot nach Jellyfin (zu Downloads)" "${AN[sort]}" \
+    sort          "  Einsortieren – umbenennen und nach Jellyfin (zu Downloads)" "${AN[sort]}" \
     jellyfin      "$JFTEXT" "${AN[jellyfin]}" \
     "${WAHL_EXTRA[@]}" \
     shrink        "Verkleinern – Videos nach H.265 (nur Nvidia)" "${AN[shrink]}" \
@@ -76,7 +76,7 @@ janein() { whiptail --title "bob" --yes-button "Ja" --no-button "${3:-Nein}" ${2
 sauber() { tr -d '\n\r"'"'"'\\' <<<"$1"; }
 
 # ---------- Download-Programme ----------
-PROGS=""; DLDIR=""; DLWEB=lokal; UHOST=""; UPORT=563; USSL=1; UUSER=""; UPASS=""; UCONN=20; INAME=""; IURL=""; IKEY=""; TMDB=""
+FBLIC=""; PROGS=""; DLDIR=""; DLWEB=lokal; UHOST=""; UPORT=563; USSL=1; UUSER=""; UPASS=""; UCONN=20; INAME=""; IURL=""; IKEY=""; TMDB=""
 fragen_downloads() {
   local w=() v
   if [ $DOCKER = 0 ]; then echo "Hinweis: JDownloader und SABnzbd brauchen Docker – übersprungen."; return 0; fi
@@ -104,9 +104,29 @@ fragen_downloads() {
     if [ -n "$IURL" ]; then
       INAME="$(sauber "$(frage "Name des Indexers:" "$(sed -E 's#^https?://(www\.)?([^/]+).*#\2#' <<<"$IURL")")")"
       IKEY="$(geheim "API-Schlüssel des Indexers (steht dort in deinem Profil, wird nicht angezeigt):")"
-      TMDB="$(geheim "TMDB-Schlüssel für Cover und Beschreibungen (kostenlos auf themoviedb.org).\nLeer lassen = ohne Cover, später eintragbar.")"
     fi
   fi
+}
+# ---------- TMDB-Schlüssel (Titel erkennen, Cover) ----------
+fragen_tmdb() {
+  ! grep -q '^TMDB_API_KEY=.' "$DATA/admin.env" 2>/dev/null || return 0
+  TMDB="$(geheim "TMDB-Schlüssel: Damit erkennt bob Filme und Serien, benennt sie richtig und zeigt Cover.\nKostenlos auf themoviedb.org (Einstellungen → API).\n\nLeer lassen = später in bob eintragen.")"
+}
+# ---------- FileBot-Lizenz (freiwillig, fürs Einsortieren) ----------
+fragen_filebot() {
+  local f
+  [ $DOCKER = 1 ] || return 0
+  ! ls /DATA/AppData/filebot/filebot/license.txt "$HOME/.local/share/bob-apps/filebot/filebot/license.txt" 2>/dev/null | grep -q . || return 0
+  janein "Hast du eine FileBot-Lizenz (Datei .psm von filebot.net)?\n\nDie ist nicht nötig: Ohne sie erkennt bob die Titel selbst mit dem TMDB-Schlüssel." 1 "Nein" || return 0
+  while :; do
+    f="$(sauber "$(frage "Wo liegt die Lizenz-Datei?" "$HOME/Downloads/FileBot_License.psm")")"; f="${f/#\~/$HOME}"
+    if [ -f "$f" ] && [ "$(stat -c %s "$f")" -lt 20000 ] && grep -q "BEGIN PGP SIGNED MESSAGE" "$f"; then FBLIC="$(cat "$f")"; return 0; fi
+    janein "Das ist keine FileBot-Lizenz oder die Datei gibt es nicht. Nochmal versuchen?" "" "Später" || return 0
+  done
+}
+filebot_einrichten() {
+  echo "    lade FileBot und spiele die Lizenz ein"
+  printf '%s\n' "$FBLIC" | PYTHONDONTWRITEBYTECODE=1 "$PY" "$SRC/einrichten.py" filebot || echo "    ! FileBot-Lizenz nicht eingespielt – bitte in bob unter Downloads nachholen."
 }
 # ---------- Zugang von unterwegs (Tailscale) ----------
 EXTERN=nein; TSAN=0
@@ -210,8 +230,8 @@ json.dump({"usenet": {"host": h, "port": z(p, 563), "ssl": s == "1", "user": u, 
 
 if [ "$MODE" = --downloads ]; then
   [ -f "$DATA/admin.env" ] || { echo "bob ist hier noch nicht installiert – erst:  bash install.sh"; exit 1; }
-  fragen_downloads
-  if [ -z "$PROGS$UHOST$IURL" ]; then echo "Nichts zu tun – JDownloader und SABnzbd gibt es hier schon (Zugänge trägst du in bob ein)."; exit 0; fi
+  fragen_downloads; fragen_tmdb
+  if [ -z "$PROGS$UHOST$IURL$TMDB" ]; then echo "Nichts zu tun – JDownloader und SABnzbd gibt es hier schon (Zugänge trägst du in bob ein)."; exit 0; fi
   sudo systemctl stop nodemaster-admin; downloads_einrichten; sudo systemctl start nodemaster-admin
   echo "Fertig – in bob unter „Downloads“."; exit 0
 fi
@@ -262,7 +282,7 @@ fi
 NAME=""; ORDNER=""; FARBE=""; JFURL=""; JFKEY=""; BKZIEL=""; BKPRIV=nein; AUTOMOUNT=0
 if [ "$MODE" = --aus-dashboard ]; then      # Antworten kommen vom Installationsfenster (geprüft in installer_web.py)
   while IFS= read -r -d '' k && IFS= read -r -d '' v; do
-    case " AUSWAHL NAME ORDNER FARBE JFURL JFKEY PROGS DLDIR DLWEB UHOST UPORT USSL UUSER UPASS UCONN INAME IURL IKEY TMDB JFNEU JFDIR JFUSER JFPASS BKZIEL BKPRIV AUTOMOUNT EXTERN TSAN " in
+    case " AUSWAHL NAME ORDNER FARBE JFURL JFKEY PROGS DLDIR DLWEB UHOST UPORT USSL UUSER UPASS UCONN INAME IURL IKEY TMDB FBLIC JFNEU JFDIR JFUSER JFPASS BKZIEL BKPRIV AUTOMOUNT EXTERN TSAN " in
       *" $k "*) printf -v "$k" '%s' "$v" ;;
     esac
   done
@@ -289,6 +309,8 @@ fi
 if [ $FRAGEN = 1 ] && an jellyfin && [ $JFDA = 0 ]; then fragen_jellyfin; fi
 # Download-Programme: bei der ersten Auswahl fragen (später: install.sh --downloads)
 if [ $FRAGEN = 1 ] && an downloads; then fragen_downloads; fi
+if [ $FRAGEN = 1 ] && an downloads && { an find || an sort; }; then fragen_tmdb; fi
+if [ $FRAGEN = 1 ] && an downloads && an sort; then fragen_filebot; fi
 # ---------- Backup ----------
 if [ $FRAGEN = 1 ] && an backup && { [ ! -f /var/lib/nodemaster/backup-status.json ] || [ "$MODE" = --probe ]; }; then
   Z=(); while IFS=$'\t' read -r m t; do Z+=("$m" "$t"); done < <("$PY" "$SRC/einrichten.py" ziele)
@@ -307,7 +329,7 @@ if [ $FRAGEN = 1 ] && [ -z "$TSIP" ]; then fragen_extern; fi      # Tailscale sc
 fi
 if [ "$MODE" = --probe ]; then
   echo "Von unterwegs: $([ -n "$TSIP" ] && echo "Tailscale ist schon verbunden" || echo "$EXTERN")"
-  echo "Download-Programme: $(tr '\n' ' ' <<<"${PROGS:-keine}") | Ordner: $DLDIR | Oberflächen: $DLWEB | Usenet: ${UHOST:-später} | Indexer: ${INAME:-später}"
+  echo "Download-Programme: $(tr '\n' ' ' <<<"${PROGS:-keine}") | Ordner: $DLDIR | Oberflächen: $DLWEB | Usenet: ${UHOST:-später} | Indexer: ${INAME:-später} | FileBot-Lizenz: $([ -n "$FBLIC" ] && echo ja || echo "später/vorhanden")"
   echo "Jellyfin: $([ $JFDA = 1 ] && echo "schon installiert" || { [ $JFNEU = 1 ] && echo "wird installiert, Ordner $JFDIR" || echo "nein"; })"
   echo "Backup-Ziel: ${BKZIEL:-später} | eigene Ordner mitsichern: $BKPRIV | Platten-Automatik: $AUTOMOUNT"
   echo "PROBE – nichts geändert. Name: $NAME | Farbe: $FARBE | Ordner: $ORDNER"; echo "Eingeschaltet: $(tr '\n' ' ' <<<"$AUSWAHL")"; exit 0
@@ -433,7 +455,8 @@ if [ -f /etc/systemd/system/nodemaster-admin.service ]; then
 fi
 if [ $JFNEU = 1 ]; then jellyfin_einrichten; elif [ $JFDA = 1 ]; then echo "    Jellyfin ist schon installiert"; fi
 extern_speichern
-if [ -n "$PROGS$UHOST$IURL" ]; then downloads_einrichten; else echo "    Download-Programme: nichts zu tun"; fi
+if [ -n "$PROGS$UHOST$IURL$TMDB" ]; then downloads_einrichten; else echo "    Download-Programme: nichts zu tun"; fi
+[ -z "$FBLIC" ] || filebot_einrichten
 
 echo "==> [7/8] Backup"
 if [ -n "$BKZIEL" ]; then

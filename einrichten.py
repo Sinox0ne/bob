@@ -248,6 +248,22 @@ def cmd_zugang():
     sys.exit(bad)
 
 
+def cmd_filebot():
+    """FileBot-Lizenz (.psm) von der Standardeingabe einspielen. FileBot läuft als Docker-Container und wird dabei geladen."""
+    from downloads import Downloads
+    cfg = dict(l.split("=", 1) for l in ENV.read_text().splitlines() if "=" in l and not l.startswith("#"))
+    dl = Downloads({"MEDIA_ROOT": "/media", **cfg}, None)
+    try:
+        cmd = dl.save_license(sys.stdin.read())
+    except (ValueError, OSError) as e:
+        sys.exit(f"    {e}")
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    lic = dl.license()
+    if p.returncode or not lic["ok"]:
+        sys.exit("    " + "\n    ".join((p.stdout + p.stderr).strip().splitlines()[-3:]))
+    print(f"    FileBot-Lizenz gespeichert – gültig bis {lic['until'] or 'unbekannt'}")
+
+
 def cmd_ziele():
     """Laufwerke, die sich als Backup-Ziel eignen: eingebunden unter /media oder /mnt, nicht die Systemplatte."""
     out = subprocess.run(["findmnt", "-rn", "-o", "TARGET,FSTYPE,OPTIONS"], capture_output=True, text=True).stdout
@@ -280,4 +296,4 @@ def cmd_backup(target, private):
 
 
 if __name__ == "__main__":
-    {"apps": cmd_apps, "zugang": cmd_zugang, "jellyfin": cmd_jellyfin, "ziele": cmd_ziele, "backup": cmd_backup}[sys.argv[1]](*sys.argv[2:])
+    {"apps": cmd_apps, "zugang": cmd_zugang, "filebot": cmd_filebot, "jellyfin": cmd_jellyfin, "ziele": cmd_ziele, "backup": cmd_backup}[sys.argv[1]](*sys.argv[2:])

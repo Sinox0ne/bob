@@ -336,6 +336,8 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; color:
 .bk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .bk-target { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 .bk-target .mono { word-break: break-all; }
+.fb-lic { margin: 4px 0 10px; font-size: 13px; color: var(--dim); }
+.fb-lic summary { cursor: pointer; padding: 6px 0; }
 .bk-warn { padding: 10px 12px; border-radius: 10px; background: rgba(251, 191, 36, .1); border: 1px solid rgba(251, 191, 36, .4); color: #fde68a; font-size: 14px; }
 .bk-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 @media (min-width: 900px) { .bk-btns { grid-template-columns: repeat(4, 1fr); } }

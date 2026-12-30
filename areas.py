@@ -11,7 +11,7 @@ AREAS = {
     "files": ("Dateien", "Dateimanager und Suche", "dir", ("/api/files",)),
     "downloads": ("Downloads", "JDownloader und SABnzbd", "download", ("/api/dl/",)),
     "find": ("Entdecken", "Filme und Serien suchen, Abos (Indexer nötig)", "sparkle", ("/api/media/",)),
-    "sort": ("Einsortieren", "Fertige Downloads mit FileBot nach Jellyfin", "folder",
+    "sort": ("Einsortieren", "Fertige Downloads umbenennen und nach Jellyfin", "folder",
              ("/api/dl/filebot", "/api/dl/finished", "/api/dl/poster", "/api/dl/idinfo")),
     "jellyfin": ("Jellyfin", "Status und laufende Streams", "film", ("/api/jellyfin/",)),
     "shrink": ("Verkleinern", "Videos nach H.265 (Nvidia-Karte nötig)", "zap", ("/api/shrink",)),

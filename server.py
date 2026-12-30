@@ -1590,6 +1590,7 @@ NOTIFY = None
 SHRINK = None
 DL = Downloads(CFG, jf_auth)
 MEDIA = Media(CFG, DATA, DL, DL.jf)
+DL.tmdb = MEDIA.tmdb        # Einsortieren ohne FileBot
 CLAUDE = ClaudeRC(FILE_ROOTS, BLOCKED)
 
 
@@ -1963,6 +1964,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, f.read_bytes().replace(b"<body>", f'<body class="{cls}">'.encode(), 1), MIME[".html"])
         self.send(200, f.read_bytes(), MIME.get(f.suffix, "application/octet-stream"))
 
+    def save_tmdb(self, data):
+        key = str(data.get("key") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9._-]{20,400}", key):
+            return self.send(400, {"error": "Das sieht nicht wie ein TMDB-Schlüssel aus"})
+        old, MEDIA.tmdb.key = MEDIA.tmdb.key, key
+        try:
+            MEDIA.tmdb.get("/configuration", ttl=0)
+        except Exception as e:
+            MEDIA.tmdb.key = old
+            return self.send(400, {"error": str(e)})
+        set_env("TMDB_API_KEY", key)
+        audit(self.ip, "tmdb-schlüssel gespeichert")
+        return self.send(200, {"ok": True})
+
     def media_get(self, act):
         q = self.query
         try:
@@ -2135,7 +2150,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(502, {"error": "JDownloader antwortet nicht"})
         if path == "/api/dl/finished":
             return self.send(200, {"items": DL.finished(), "dirs": DL.done_dirs(), "libraries": DL.libraries(),
-                                   "license": DL.license(), "sort": bool(DL.jf_key)})
+                                   "license": DL.license(), "engine": DL.engine(), "tmdb": MEDIA.tmdb.ok, "sort": bool(DL.jf_key)})
         if path == "/api/files/drives":
             return self.send(200, {"drives": fs_drives()})
         if path == "/api/files/props":
@@ -2429,18 +2444,7 @@ class Handler(BaseHTTPRequestHandler):
                     MEDIA.ix.move(str(data.get("id")), -1 if data.get("up") else 1)
                     return self.send(200, {"ok": True})
                 if act == "tmdb":
-                    key = str(data.get("key") or "").strip()
-                    if not re.fullmatch(r"[A-Za-z0-9._-]{20,400}", key):
-                        return self.send(400, {"error": "Das sieht nicht wie ein TMDB-Schlüssel aus"})
-                    old, MEDIA.tmdb.key = MEDIA.tmdb.key, key
-                    try:
-                        MEDIA.tmdb.get("/configuration", ttl=0)
-                    except Exception as e:
-                        MEDIA.tmdb.key = old
-                        return self.send(400, {"error": str(e)})
-                    set_env("TMDB_API_KEY", key)
-                    audit(self.ip, "tmdb-schlüssel gespeichert")
-                    return self.send(200, {"ok": True})
+                    return self.save_tmdb(data)
             except (ValueError, RuntimeError) as e:
                 return self.send(400, {"error": str(e)})
             except Exception as e:
@@ -2481,6 +2485,8 @@ class Handler(BaseHTTPRequestHandler):
             audit(self.ip, f"{prog} {act}")
             return self.send(200, {"ok": True})
 
+        if path == "/api/dl/filebot/tmdb":        # TMDB-Schlüssel auch ohne den Bereich „Entdecken“ eintragen
+            return self.save_tmdb(data)
         if path == "/api/dl/filebot/license":
             try:
                 cmd = DL.save_license(data.get("text"))
@@ -2495,7 +2501,7 @@ class Handler(BaseHTTPRequestHandler):
                 if r["licensed"] and (r["unsure"] or not r["moves"]) and not r.get("similar"):
                     name = data.get("src")[0] if isinstance(data.get("src"), list) and data.get("src") else data.get("src")
                     first = r["unsure"][0] if r["unsure"] else {"file": os.path.basename(str(name)), "reason": "nichts gefunden"}
-                    NOTIFY.send("jobs", "⚠ FileBot ist sich nicht sicher – bitte manuell einsortieren",
+                    NOTIFY.send("jobs", "⚠ Einsortieren: nicht sicher erkannt – bitte nachsehen",
                                 f"{first['file']}: {first['reason']}" + (f" (+{len(r['unsure']) - 1} weitere)" if len(r["unsure"]) > 1 else ""),
                                 priority=3, tags="warning")
                 return self.send(200, r)
@@ -2527,7 +2533,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, {"error": str(e)})
             src = srcs[0]
             title = os.path.basename(src) if len(srcs) == 1 else f"{data.get('name') or os.path.basename(src)} · {len(srcs)} Folgen"
-            # FileBot hat die Namen schon in der Vorschau bestimmt – verschoben wird selbst, damit es echten Fortschritt gibt
+            # Die Namen stehen schon seit der Vorschau fest – verschoben wird selbst, damit es echten Fortschritt gibt
             replace = bool(data.get("replace"))
             steps = []
             if data.get("shrink"):

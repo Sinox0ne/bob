@@ -1,4 +1,4 @@
-"""Downloads fürs Dashboard: JDownloader (lokale „Deprecated API“), SABnzbd (HTTP-API) und FileBot (Docker, nur bei Bedarf)."""
+"""Downloads fürs Dashboard: JDownloader (lokale „Deprecated API“), SABnzbd (HTTP-API) und Einsortieren (FileBot per Docker oder eigene Erkennung, namer.py)."""
 import base64
 import difflib
 import errno
@@ -11,10 +11,12 @@ import shutil
 import subprocess
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import urllib.request
 from pathlib import Path
 from urllib.parse import quote, urlencode
+
+import namer
 
 VIDEO = re.compile(r"\.(mkv|mp4|avi|m4v|mov|ts|wmv|webm|mpg|mpeg)$", re.I)
 # Gleiche Benennung : Filme flach „Titel (Jahr).mkv“, Serien „Serie/Staffel 1/Serie - S01E01 - Titel.mkv“
@@ -59,6 +61,7 @@ GENRE_LIBS = [
     ({"Action", "Abenteuer", "Adventure", "Science Fiction", "Science-Fiction", "Fantasy", "Kriegsfilm", "Krieg", "War"}, "ACTION"),
     ({"Drama", "Thriller", "Krimi", "Crime", "Mystery", "Liebesfilm", "Romance", "Historie", "History"}, "DRAMA"),
 ]
+BAD_LICENSE = re.compile(r"Bad License|requires a valid license")
 AMBIGUOUS = re.compile(r"Multiple options for ambiguous")
 CANDIDATE = re.compile(r"^\* (.+?) \[(\d+)\] \| (.+)$", re.M)     # „* Die Schatzinsel [333101] | 6 episodes | 1x01-06“
 FB_LINE = re.compile(r"^\[(TEST|MOVE|COPY)\] from \[(.+)\] to \[(.+)\]$")
@@ -83,8 +86,11 @@ class Downloads:
         self.sab_url = cfg.get("SAB_URL", "http://127.0.0.1:8282").rstrip("/")
         self.sab_name = cfg.get("SAB_CONTAINER", "sabnzbd")
         self.sab_ini = Path(cfg.get("SAB_INI", "/DATA/AppData/sabnzbd/config/sabnzbd.ini"))
-        self.fb_data = Path(cfg.get("FILEBOT_DATA", "/DATA/AppData/filebot"))
+        casa = Path("/DATA/AppData/filebot")        # CasaOS; sonst bei den anderen Programmen von bob
+        self.fb_data = Path(cfg.get("FILEBOT_DATA") or (casa if casa.is_dir() else
+                            Path(os.environ.get("BOB_APPS", Path.home() / ".local/share/bob-apps")) / "filebot"))
         self.fb_image = cfg.get("FILEBOT_IMAGE", "rednoah/filebot:latest")
+        self.tmdb, self._fb_bad = None, None        # TMDB-Zugang (setzt der Server) · von FileBot abgelehnte Lizenz
         self.media_root = cfg["MEDIA_ROOT"]
         self.web_cfg = {"jd": int(cfg.get("JD_WEB_PORT") or 5800), "sab": int(cfg.get("SAB_WEB_PORT") or 8282),
                         "local": cfg.get("DL_WEB", "netz") == "lokal"}
@@ -617,9 +623,28 @@ class Downloads:
             return {"ok": False}
         until = re.search(r"Valid-Until:\s*(\S+)", t)
         order = re.search(r"Order:\s*(\S+)", t)
-        return {"ok": True, "until": until.group(1) if until else None, "order": order.group(1) if order else None}
+        try:
+            ok = not until or date.fromisoformat(until.group(1)[:10]) >= date.today()
+        except ValueError:
+            ok = True
+        if self._fb_bad and self._fb_bad == p.stat().st_mtime:
+            ok = False
+        return {"ok": ok, "until": until.group(1) if until else None, "order": order.group(1) if order else None}
+
+    def engine(self):
+        """Wer erkennt die Titel? FileBot mit gültiger Lizenz, sonst bob selbst mit dem TMDB-Schlüssel, sonst niemand (None)."""
+        if self.license()["ok"] and shutil.which("docker"):
+            return "filebot"
+        return "tmdb" if self.tmdb and self.tmdb.ok else None
+
+    @property
+    def namer(self):
+        if getattr(self, "_namer", None) is None or self._namer.tmdb is not self.tmdb:
+            self._namer = namer.Namer(self.tmdb, real_video)
+        return self._namer
 
     def fb_cmd(self, *args):
+        self.fb_data.mkdir(parents=True, exist_ok=True)      # sonst legt Docker den Ordner als root an
         # Medienordner + Download-Ordner, falls die woanders liegen (z. B. ~/Downloads)
         dirs = [self.media_root] if os.path.isdir(self.media_root) else []
         dirs += [d for d in self.done_dirs() if not any(inside(d, x) for x in dirs)]
@@ -632,7 +657,9 @@ class Downloads:
         if not text.startswith("-----BEGIN PGP SIGNED MESSAGE-----") or "FileBot" not in text or len(text) > 20000:
             raise ValueError("Das sieht nicht wie eine FileBot-Lizenz (.psm) aus")
         self.fb_data.mkdir(parents=True, exist_ok=True)
-        (self.fb_data / "license.psm").write_text(text + "\n")
+        f = self.fb_data / "license.psm"
+        f.touch(mode=0o600)
+        f.write_text(text + "\n")
         return self.fb_cmd("--license", "/data/license.psm")
 
     def check_rename(self, src, dest, kind):
@@ -784,8 +811,20 @@ class Downloads:
                            "--file-filter", FILE_FILTER)
 
     def _test(self, src, dest, kind, fmt=None, query=None, flt=None):
+        eng = self.engine()
+        if not eng:
+            raise ValueError("Zum Erkennen der Titel fehlt ein TMDB-Schlüssel (kostenlos) oder eine FileBot-Lizenz")
+        if eng == "tmdb":
+            try:
+                return self.namer.test(src, dest, kind, (fmt or FORMATS[kind]).replace(DASH, ""), query, flt)
+            except (RuntimeError, OSError) as e:
+                raise ValueError(f"TheMovieDB antwortet nicht richtig: {e}") from None
         p = subprocess.run(self.rename_cmd(src, dest, kind, "test", fmt, query, flt), capture_output=True, text=True, timeout=300)
         out = (p.stdout + p.stderr).splitlines()
+        if BAD_LICENSE.search(p.stdout + p.stderr) and self.tmdb and self.tmdb.ok:
+            # FileBot lehnt die Lizenz ab (z. B. Uhr/Datei) → merken und selbst erkennen
+            self._fb_bad = (self.fb_data / "filebot" / "license.txt").stat().st_mtime
+            return self._test(src, dest, kind, fmt, query, flt)
         # Übersprungene (Ziel gibt es schon) gehören dazu, mit „exists“ markiert – sonst wirken sie wie „nicht gefunden“
         return out, [{"from": m.group(2), "to": m.group(3)} for m in map(FB_LINE.match, out) if m] + \
                     [{"from": m.group(1), "to": m.group(2), "exists": True} for m in map(FB_SKIP.match, out) if m]
@@ -808,14 +847,8 @@ class Downloads:
 
     @staticmethod
     def _parse(name):
-        se = re.search(r"\bS(\d{1,2})E(\d{1,3})\b", name, re.I) or re.search(r"\b(\d{1,2})x(\d{2})\b", name)
-        year = re.search(r"(?<!\d)(19[2-9]\d|20[0-4]\d)(?!\d)", name)
-        cut = re.search(r"(?<!\d)(19[2-9]\d|20[0-4]\d)(?!\d)|\bS\d{1,2}E\d{1,3}\b|\b\d{1,2}x\d{2}\b|\bS\d{1,2}\b|"
-                        r"\b(german|deutsch|dl|ac3|eac3|dts|720p|1080p|2160p|4k|uhd|web|webrip|web-dl|bluray|bdrip|hdtv|x264|x265|h264|h265|hevc)\b",
-                        name, re.I)
-        title = name[:cut.start()] if cut and cut.start() > 0 else name
-        return {"title": " ".join(re.split(r"[._]+", title)).strip(" -"), "year": int(year.group(1)) if year else None,
-                "se": (int(se.group(1)), int(se.group(2))) if se else None}
+        se, p = namer.episodes(name), namer.split_name(name)
+        return {"title": p["title"], "year": p["year"], "se": (se[0], se[1][0]) if se else None}
 
     def _similar(self, a, names):
         wa = self._words(a)
@@ -831,8 +864,13 @@ class Downloads:
                 return True
         return False
 
-    def probe(self, src, dest, kind, query, flt=None):
+    def probe(self, src, dest, kind, query, flt=None, moves=()):
         """Zweiter, schneller Lauf (FileBot-Cache): liefert pro Quelldatei Titel, Original, Jahr/Folge, Genres, Sprache, Schauspieler."""
+        if self.engine() == "tmdb":
+            try:
+                return self.namer.probe(moves, kind)
+            except (RuntimeError, OSError) as e:
+                raise ValueError(f"TheMovieDB antwortet nicht richtig: {e}") from None
         _, pm = self._test(src, dest, kind, PROBE[kind], query, flt)
         info = {}
         for m in pm:
@@ -841,14 +879,15 @@ class Downloads:
                                "lang": f[4], "actors": [x for x in f[5].split(";") if x], "id": f[6], "y": f[7]}
         return info
 
-    def check_matches(self, src, kind, query, moves, info):
-        """Eigene Plausibilitätsprüfung nach FileBots Zuordnung. Liefert Liste [{file, reason}] der unsicheren Dateien."""
+    def check_matches(self, src, kind, query, moves, info, flt=None):
+        """Eigene Plausibilitätsprüfung nach der Zuordnung. Liefert Liste [{file, reason}] der unsicheren Dateien."""
+        own = self.engine() == "tmdb"
         videos = [v for one in (src if isinstance(src, list) else [src])
                   for v in ([os.path.join(r, f) for r, _, fs in os.walk(one) for f in fs
                              if real_video(os.path.join(os.path.relpath(r, one), f), os.path.getsize(os.path.join(r, f)))]
                             if os.path.isdir(one) else [one])]
         matched = {m["from"]: m["to"] for m in moves}
-        unsure = [{"file": os.path.basename(v), "reason": "FileBot hat dazu nichts Sicheres gefunden"} for v in videos if v not in matched]
+        unsure = [{"file": os.path.basename(v), "reason": (own and self.namer.why.get(v)) or "Dazu wurde nichts Sicheres gefunden"} for v in videos if v not in matched]
         if not moves:
             return unsure
         for f, to in matched.items():
@@ -871,7 +910,10 @@ class Downloads:
                 if not third.upper().startswith(want):
                     unsure.append({"file": name, "reason": f"Folge passt nicht: Datei {want}, gefunden {third}", **match})
                     continue
-            if not query and not self._similar(src_i["title"], [n, primary]):
+                if own and not query and not flt and src_i["year"] and got["y"].isdigit() and abs(int(got["y"]) - src_i["year"]) > 1:
+                    unsure.append({"file": name, "reason": f"Jahr passt nicht: Datei {src_i['year']}, gefunden {n} ({got['y']})", **match})
+                    continue
+            if not query and not self._similar(src_i["title"], [n, primary, got.get("aka") or ""]):
                 unsure.append({"file": name, "reason": f"Titel passt nicht sicher: „{src_i['title']}“ ↔ „{n}“", **match})
         return unsure
 
@@ -998,7 +1040,8 @@ class Downloads:
                 query, year = m.group(1).strip(), m.group(2)
         year = year or self._parse(os.path.basename(src[0]))["year"]
         flt = f"id in [{int(pick)}]" if pick else None
-        stage("search", "FileBot sucht den Titel bei TheMovieDB …")
+        own = self.engine() == "tmdb"
+        stage("search", f"{'bob' if own else 'FileBot'} sucht den Titel bei TheMovieDB …")
         out, moves = self._test(src, dest, kind, None, query, flt)
         candidates, autopick = [], None
         if not moves and AMBIGUOUS.search("\n".join(out)):
@@ -1013,13 +1056,16 @@ class Downloads:
                 want = self.norm(query or self.source_info(src[0] if os.path.isfile(src[0]) else os.path.join(src[0], "x"))["title"])
                 for c in candidates:
                     c["match"] = bool(want) and self.norm(c["name"]) == want
+                    c["info"], *marks = c["info"].split("§")        # Zusatz der eigenen Erkennung: Titel passt genau / bekanntester
+                    c["exact"], c["top"] = "exact" in marks, "top" in marks
                 exact = [c for c in candidates if c["match"]]
                 # Serie, die schon in Jellyfin ist (gleiche TMDB-ID), hat Vorrang – z. B. „FBI“ (2018) statt „F.B.I.“ (1965)
                 owned_ids = {v.get("tmdb") for v in self.jf_series().values()} if kind == "tv" else set()
-                owned = [c for c in (exact or candidates) if str(c["id"]) in owned_ids]
+                # (die eigene Erkennung bietet auch nur ähnliche Titel an – davon nie einen von selbst nehmen)
+                owned = [c for c in ([c for c in candidates if c["exact"]] if own else exact or candidates) if str(c["id"]) in owned_ids]
                 for c in candidates:
                     c["owned"] = str(c["id"]) in owned_ids
-                pick1 = owned[0] if len(owned) == 1 else exact[0] if len(exact) == 1 else None
+                pick1 = owned[0] if len(owned) == 1 else exact[0] if len(exact) == 1 and (exact[0]["top"] or not own) else None
                 if pick1 and not flt:
                     # eindeutig (schon in der Bibliothek ODER heißt als einziger genau wie die Datei) → den nehmen;
                     # die eigene Prüfung (check_matches) schaut danach trotzdem noch drüber
@@ -1032,7 +1078,7 @@ class Downloads:
                         candidates = []
         if moves:
             stage("info", "Lade Infos: Genre, Jahr, Sprache …")
-        info = self.probe(src, dest, kind, query, flt) if moves else {}
+        info = self.probe(src, dest, kind, query, flt, moves) if moves else {}
         meta = next((info[m["from"]] for m in moves if m["from"] in info and VIDEO.search(m["from"])), {})
         fmt, existing, suggestion, other, similar = None, None, None, [], []
         force_new = into == "new"           # Nutzer hat gesagt: wirklich eine neue Serie
@@ -1073,10 +1119,10 @@ class Downloads:
                 dest = self.best_location(lib)
                 out, moves = self._test(src, dest, kind, fmt, query, flt)
         lib_now = next((l["name"] for l in self.libraries() if l["kind"] == kind and dest in {x["path"] for x in l["locations"]}), None)
-        licensed = not re.search(r"Bad License|requires a valid license", "\n".join(out))
+        licensed = not BAD_LICENSE.search("\n".join(out))
         if moves:
             stage("check", "Prüfe, ob alles wirklich zusammenpasst …")
-        unsure = self.check_matches(src, kind, query, moves, info) if licensed else []
+        unsure = self.check_matches(src, kind, query, moves, info, pick) if licensed else []
         confirmed, ai = [], None
         if unsure and self.claude_bin and moves:        # ohne Zuordnung gibt es nichts zu bestätigen
             # Zweite Meinung: Claude (über Claude Code mit dem eigenen Abo) schaut sich nur die unsicheren Fälle an
@@ -1135,7 +1181,7 @@ class Downloads:
                     m["replace_old"] = [d["path"] for d in found if d["smaller"]]
                     dupes += found
         tail = [l for l in out if re.search(r"[A-Za-z]{3}", l) and not FB_LINE.match(l) and not FB_SKIP.match(l)][-12:]   # ohne ASCII-Bilder
-        res = {"moves": moves, "log": tail, "dest": dest, "lib": lib_now, "existing": existing, "licensed": licensed,
+        res = {"moves": moves, "log": tail, "dest": dest, "lib": lib_now, "existing": existing, "licensed": licensed, "engine": self.engine(),
                "unsure": unsure, "confirmed": confirmed, "ai_error": (ai or {}).get("error"), "suggestion": suggestion,
                "duplicates": dupes, "genres": meta.get("genres", []), "candidates": candidates, "filter": flt, "autopick": autopick,
                "namesakes": [{**o, "year": self._series_year(o)} for o in namesakes],
@@ -1254,6 +1300,8 @@ class Downloads:
             return self.poster_dir / hit
         if isinstance(hit, (int, float)) and time.time() - hit < 6 * 3600:      # kürzlich nichts gefunden
             return None
+        if not self.engine():
+            return None
         with self._poster_sem:          # höchstens zwei FileBot-Läufe gleichzeitig
             name = self._identify_poster(src, kind)
         with self._poster_lock:
@@ -1266,6 +1314,8 @@ class Downloads:
         return self.poster_dir / name if name else None
 
     def _identify_poster(self, src, kind):
+        if not self.engine():
+            return None
         dest = next(iter(sorted(l["path"] for lib in self.libraries() if lib["kind"] == kind for l in lib["locations"])), None)
         if not dest:
             return None
@@ -1274,7 +1324,7 @@ class Downloads:
         year = self._parse(os.path.basename(src))["year"]
         if not moves and year and AMBIGUOUS.search("\n".join(out)):
             out, moves = self._test(src, dest, kind, "{id}/x", None, f"y == {year}")
-        if not moves and AMBIGUOUS.search("\n".join(out)):
+        if not moves and self.engine() == "filebot" and AMBIGUOUS.search("\n".join(out)):
             want = self.norm(self.source_info(src if os.path.isfile(src) else os.path.join(src, "x"))["title"])
             exact = {m.group(2) for m in CANDIDATE.finditer("\n".join(out)) if self.norm(m.group(1)) == want}
             if len(exact) == 1:
@@ -1287,6 +1337,15 @@ class Downloads:
     def _fetch_id_info(self, kind, tid):
         """Jahr + Cover zu einer TMDB-ID über „filebot -list --q <ID>“ (geht auch ohne Lizenz). Cover → w342-JPEG."""
         name = f"{kind}-{tid}.jpg"
+        if self.engine() == "tmdb":
+            try:
+                c = self.namer.details(kind, tid)
+                if c.get("poster_path") and not (self.poster_dir / name).exists():
+                    shutil.copyfile(self.tmdb.image(c["poster_path"], "w342"), self.poster_dir / name)
+            except (RuntimeError, ValueError) as e:
+                raise OSError(str(e)) from None
+            return {"year": (c.get("release_date") or c.get("first_air_date") or "")[:4],
+                    "poster": name if (self.poster_dir / name).exists() else None}
         p = subprocess.run(self.fb_cmd("-list", "--q", str(tid), "--db", DBS[kind], "--lang", "de", "--format", "{y}§{info.poster}"),
                            capture_output=True, text=True, timeout=120)
         first = next((l.strip().split("§") for l in p.stdout.splitlines() if "§" in l), ["", ""])

@@ -93,7 +93,7 @@ const kopf=(h,l)=>`<h1>${h}</h1><p class="lead">${l}</p>`;
 const note=(t,i='info')=>`<div class="note ${i=='info'?'i':''}">${ic(i)}<div>${t}</div></div>`;
 
 /* ---------- Schritte ---------- */
-const progNeed=()=>(an('jellyfin')&&(!I.jf?I.docker:!I.jfkey))||(an('downloads')&&I.docker&&(!I.jd||!I.sab||(an('find')&&!I.indexer)));
+const progNeed=()=>(an('jellyfin')&&(!I.jf?I.docker:!I.jfkey))||(an('downloads')&&I.docker&&(!I.jd||!I.sab||(an('find')&&!I.indexer)||((an('sort')||an('find'))&&!I.tmdb)));
 function steps(){
   const s=['start'];
   if(mode!='schnell'){
@@ -127,9 +127,11 @@ programme(){let h=kopf('Welche Programme dazu?','bob installiert sie und verbind
       +kachel({img:'/img/sabnzbd.png',t:'SABnzbd',s:I.sab?'Ist auf diesem PC schon installiert.':'Lädt aus dem Usenet',on:A.sab,da:I.sab,act:'data-t="sab"'});
     const neu=(A.jd&&!I.jd)||(A.sab&&!I.sab);
     if(neu)h+=`<div class="sub">${feld('dldir','Wohin mit den Downloads?')}${kachel({ic:'home',t:'Eigene Oberflächen im Heimnetz öffnen',s:'Sie haben kein Passwort. Aus ist sicherer, bedienen kannst du alles in bob.',on:A.dlweb,act:'data-t="dlweb"'})}</div>`;
-    if((A.sab&&!I.sab)||(an('find')&&!I.indexer))h+='<h2>Zugänge (freiwillig, geht auch später in bob)</h2>';
+    if((A.sab&&!I.sab)||(an('find')&&!I.indexer)||((an('find')||an('sort'))&&!I.tmdb)||(an('sort')&&!I.fblic))h+='<h2>Zugänge (freiwillig, geht auch später in bob)</h2>';
     if(A.sab&&!I.sab)h+=`<details ${open.usenet?'open':''} data-open="usenet"><summary>${ic('server')}Usenet-Server<small>${A.uhost?esc(A.uhost):'später'}</small></summary><div>${feld('uhost','Server',{ph:'news.anbieter.de'})}<div class="two">${feld('uuser','Benutzername')}${feld('upass','Passwort',{pw:1})}${feld('uport','Port',{num:1,h:'563 = verschlüsselt'})}${feld('uconn','Verbindungen',{num:1,h:'Steht bei deinem Anbieter'})}</div></div></details>`;
-    if(an('find')&&!I.indexer)h+=`<details ${open.indexer?'open':''} data-open="indexer"><summary>${ic('search')}Indexer für „Entdecken“<small>${A.iurl?esc(A.iurl):'später'}</small></summary><div>${feld('iurl','Adresse',{ph:'https://…'})}<div class="two">${feld('iname','Name (freiwillig)')}${feld('ikey','API-Schlüssel',{pw:1})}</div>${feld('tmdb','TMDB-Schlüssel für Cover (freiwillig)',{pw:1,h:'Kostenlos auf themoviedb.org'})}</div></details>`}
+    if(an('find')&&!I.indexer)h+=`<details ${open.indexer?'open':''} data-open="indexer"><summary>${ic('search')}Indexer für „Entdecken“<small>${A.iurl?esc(A.iurl):'später'}</small></summary><div>${feld('iurl','Adresse',{ph:'https://…'})}<div class="two">${feld('iname','Name (freiwillig)')}${feld('ikey','API-Schlüssel',{pw:1})}</div></div></details>`;
+    if((an('find')||an('sort'))&&!I.tmdb)h+=`<details ${open.tmdb?'open':''} data-open="tmdb"><summary>${ic('film')}TMDB-Schlüssel für Titel und Cover<small>${A.tmdb?'eingetragen':'später'}</small></summary><div><p>Damit erkennt bob Filme und Serien, benennt sie richtig und zeigt Cover. Kostenlos: auf themoviedb.org ein Konto anlegen, dann Einstellungen, API, Schlüssel anfordern.</p>${feld('tmdb','API-Schlüssel',{pw:1})}</div></details>`;
+    if(an('sort')&&!I.fblic)h+=`<details ${open.filebot?'open':''} data-open="filebot"><summary>${ic('key')}FileBot-Lizenz<small>${A.fblic?esc(A.fbname):'nicht nötig'}</small></summary><div><p>Nur wenn du schon eine Lizenz von filebot.net hast: Dann erkennt FileBot die Titel. Ohne Lizenz macht bob das selbst mit dem TMDB-Schlüssel. Die Lizenz ist eine Datei mit der Endung .psm.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn s" data-act="fbwahl">${ic('upload')}${A.fblic?'Andere Datei wählen':'Lizenz-Datei auswählen'}</button>${A.fblic?`<button type="button" class="btn s" data-act="fbweg">Entfernen</button>`:''}</div><input type="file" id="fbfile" accept=".psm,.txt" hidden></div></details>`}
   return h+'</div>'},
 platten(){let h=kopf('Sicherung und Platten','Falls mal etwas kaputtgeht, ist nichts verloren.');
   if(an('backup')&&!I.backup){h+='<h2 style="margin-top:0">Wohin soll jede Nacht gesichert werden?</h2><div class="stack"><div class="'+(I.drives.length>3?'grid':'stack')+'">'
@@ -159,7 +161,7 @@ pruefen(){const s=steps(),r=(st,i,t,x)=>`<div class="row">${ic(i)}<div>${t}<smal
   +r('bereiche','grid',I.areas.filter(a=>an(a.key)&&(!a.parent||an(a.parent))).map(a=>esc(a.name)).join(', ')||'Keine Zusatz-Bereiche','Bereiche')
   +r('aussehen','monitor',esc(I.neu?A.name:I.name)+' in '+FARBEN[A.farbe][0],'Name und Farbe')
   +(s.includes('programme')?r('programme','download',pr.length?pr.join(', '):'Keine neuen Programme',pr.length?'Werden installiert, das Laden kann ein paar Minuten dauern':'Programme'):'')
-  +(an('backup')&&!I.backup?r('platten','save',ge?'Jede Nacht auf '+esc(ge.text.split(' – ')[0]):'Richtest du später ein','Sicherung'):'')
+  +(A.fblic&&an('sort')&&an('downloads')?r('programme','key',esc(A.fbname),'FileBot-Lizenz'):'')+(an('backup')&&!I.backup?r('platten','save',ge?'Jede Nacht auf '+esc(ge.text.split(' – ')[0]):'Richtest du später ein','Sicherung'):'')
   +(s.includes('unterwegs')?r('unterwegs','shield',{nein:'Nur zu Hause',tailscale:'Mit Tailscale',vpn:'Eigenes VPN',cloudflare:'Cloudflare-Tunnel',proxy:'Reverse-Proxy',sonst:'Etwas anderes'}[A.extern],'Von unterwegs'):'')
   +(I.login?'':r('zugang','lock',esc(A.user),'Dein Zugang, mit Handy-Code'))+'</div>'}
 };
@@ -184,7 +186,7 @@ async function weiter(){if(busy)return;busy=true;err();$('#next').disabled=true;
   try{if(cur=='pruefen')await los();else if(await pruefe()){const s=steps();cur=s[s.indexOf(cur)+1];sub=cur=='zugang'&&codes.length?2:0;zeige(true)}}catch(e){err(e.message)}
   busy=false;$('#next').disabled=false}
 function zurueck(){if(busy)return;if(cur=='zugang'&&sub==1){sub=0;A.code='';return zeige(true)}const s=steps();cur=s[Math.max(0,s.indexOf(cur)-1)];sub=cur=='zugang'&&codes.length?2:0;zeige(true)}
-const daten=()=>{const d={...A};for(const k of['pw2','code','gesichert'])delete d[k];if(mode=='schnell')Object.assign(d,{jd:0,sab:0,jfneu:0,jfkey:'',bkziel:'',automount:0,extern:'nein',iurl:'',uhost:''});if(d.extern=='anders')d.extern='nein';return d};
+const daten=()=>{const d={...A};for(const k of['fbname','pw2','code','gesichert'])delete d[k];if(mode=='schnell')Object.assign(d,{jd:0,sab:0,jfneu:0,jfkey:'',bkziel:'',automount:0,extern:'nein',iurl:'',uhost:'',fblic:''});if(d.extern=='anders')d.extern='nein';return d};
 
 /* ---------- Anzeigen ---------- */
 function zeige(neu){
@@ -237,6 +239,7 @@ async function kopie(t,b){let ok=true;try{await navigator.clipboard.writeText(t)
 
 /* ---------- Bedienen ---------- */
 document.addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;A[k]=e.target.value;e.target.classList.remove('bad');$('#err').textContent='';if(k=='code'&&A.code.replace(/\D/g,'').length==6)weiter()});
+document.addEventListener('change',async e=>{if(e.target.id!='fbfile'||!e.target.files[0])return;const f=e.target.files[0],t=f.size<20000?(await f.text()).trim():'';if(!t.startsWith('-----BEGIN PGP SIGNED MESSAGE-----')||!t.includes('FileBot'))return err('Das ist keine FileBot-Lizenz (.psm)');A.fblic=t;A.fbname=f.name;err();zeige()});
 document.addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.dataset.k&&!$('#foot').hidden){e.preventDefault();weiter()}});
 document.addEventListener('toggle',e=>{if(e.target.dataset&&e.target.dataset.open)open[e.target.dataset.open]=e.target.open},true);
 $('#next').onclick=weiter;$('#back').onclick=()=>{err();zurueck()};
@@ -253,6 +256,8 @@ $('#view').addEventListener('click',async e=>{const b=e.target.closest('button')
   const text='Ersatz-Codes für bob auf '+I.host+'\nJeder Code gilt einmal, beim Anmelden statt des Handy-Codes.\n\n'+codes.join('\n')+'\n';
   try{switch(d.act){
     case'platten':b.disabled=true;I.drives=(await api('/platten')).drives;if(!I.drives.some(x=>x.path==A.bkziel))A.bkziel='';return zeige();
+    case'fbwahl':return $('#fbfile').click();
+    case'fbweg':A.fblic=A.fbname='';return zeige();
     case'kopieren':return kopie(text,b);
     case'speichern':{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download='bob-ersatz-codes.txt';a.click();return setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
     case'fehlerkopie':return kopie(log.slice(-60).join('\n'),b);
@@ -267,7 +272,7 @@ $('#view').addEventListener('click',async e=>{const b=e.target.closest('button')
   if(t&&!sess||t&&!(r=await api('/info').catch(()=>null))){r=await api('/los',{t});sess=r.s;sessionStorage.setItem('bob',sess)}
   r=r||await api('/info');I=r.info;
   A={areas:I.areas.filter(a=>a.on).map(a=>a.key),farbe:FARBEN[I.accent]?I.accent:'tuerkis',name:I.name,ordner:I.folders,jfurl:'http://127.0.0.1:8096',jfkey:'',jfneu:!I.jf&&I.docker&&I.neu,jfdir:I.home+'/Medien',jfuser:I.user,jfpass:'',
-     jd:!I.jd&&I.neu,sab:!I.sab&&I.neu,dldir:I.home+'/Downloads/bob',dlweb:false,uhost:'',uport:'563',uuser:'',upass:'',uconn:'20',iurl:'',iname:'',ikey:'',tmdb:'',bkziel:'',bkpriv:true,automount:false,extern:'nein',user:I.user,pw:'',pw2:'',gesichert:false};
+     jd:!I.jd&&I.neu,sab:!I.sab&&I.neu,dldir:I.home+'/Downloads/bob',dlweb:false,uhost:'',uport:'563',uuser:'',upass:'',uconn:'20',iurl:'',iname:'',ikey:'',tmdb:'',fblic:'',fbname:'',bkziel:'',bkpriv:true,automount:false,extern:'nein',user:I.user,pw:'',pw2:'',gesichert:false};
   setFarbe(A.farbe);$('#demo').hidden=!I.demo;$('#railinfo').textContent='Alles lässt sich später in bob ändern.';
   setInterval(()=>{if(cur!='ende')api('/stand',{ab:1e9}).catch(()=>{})},50000);
   if(r.phase&&r.phase!='fragen')lauf();else zeige(true)

@@ -30,7 +30,7 @@ E = lambda k, d="": os.environ.get("BOB_" + k, d)
 DATA, HOME = server.DATA, Path.home()
 START_TOKEN, SESSION = secrets.token_urlsafe(24), secrets.token_urlsafe(32)
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\r")
-KEYS = ("AUSWAHL NAME ORDNER FARBE JFURL JFKEY PROGS DLDIR DLWEB UHOST UPORT USSL UUSER UPASS UCONN INAME IURL IKEY TMDB "
+KEYS = ("AUSWAHL NAME ORDNER FARBE JFURL JFKEY PROGS DLDIR DLWEB UHOST UPORT USSL UUSER UPASS UCONN INAME IURL IKEY TMDB FBLIC "
         "JFNEU JFDIR JFUSER JFPASS BKZIEL BKPRIV AUTOMOUNT EXTERN TSAN").split()
 FARBEN = ("tuerkis", "gruen", "orange", "pink", "blau")
 state = {"phase": "fragen", "lines": [], "step": 0, "link": "", "rc": None, "seen": time.time(), "result": {}}
@@ -71,6 +71,8 @@ def info():
                        "parent": areas.PARENT.get(k, "")} for k, a in areas.AREAS.items()],
             "jf": E("JFDA") == "1", "jfkey": not DEMO and bool(einrichten.env_get("JELLYFIN_API_KEY")),
             "jd": bool(re.search(r"^jdownloader2 ", cont, re.M)), "sab": bool(re.search(r"^sabnzbd ", cont, re.M)),
+            "fblic": not DEMO and any(p.exists() for p in (Path("/DATA/AppData/filebot/filebot/license.txt"), einrichten.APPS / "filebot/filebot/license.txt")),
+            "tmdb": not DEMO and bool(einrichten.env_get("TMDB_API_KEY")),
             "indexer": not DEMO and (DATA / "indexers.json").exists(), "tsda": E("TSDA") == "1", "tsip": E("TSIP"),
             "drives": drives(), "backup": Path("/var/lib/nodemaster/backup-status.json").exists() and not DEMO,
             "automount": Path("/etc/udev/rules.d/99-nodemaster-automount.rules").exists() and not DEMO,
@@ -129,7 +131,14 @@ def answers(d):
             url = text(d, "iurl", "Die Indexer-Adresse")
             url = url if re.match(r"https?://", url) else "https://" + url
             a.update(IURL=url, INAME=text(d, "iname") or re.sub(r"^https?://(www\.)?|/.*", "", url),
-                     IKEY=text(d, "ikey", "Der API-Schlüssel des Indexers", secret=True), TMDB=text(d, "tmdb", rx=r"[0-9A-Za-z._-]+", maxlen=400))
+                     IKEY=text(d, "ikey", "Der API-Schlüssel des Indexers", secret=True))
+        if ({"find", "sort"} & on) and not inf["tmdb"] and str(d.get("tmdb") or "").strip():
+            a["TMDB"] = text(d, "tmdb", "Der TMDB-Schlüssel", rx=r"[0-9A-Za-z._-]{20,400}", maxlen=400)
+    if "sort" in on and inf["docker"] and not inf["fblic"] and d.get("fblic"):
+        lic = str(d["fblic"]).strip()
+        if not lic.startswith("-----BEGIN PGP SIGNED MESSAGE-----") or "FileBot" not in lic or len(lic) > 20000 or "\0" in lic:
+            raise ValueError("Das ist keine FileBot-Lizenz (.psm)")
+        a["FBLIC"] = lic
     if "backup" in on and d.get("bkziel"):
         if d["bkziel"] not in {x["path"] for x in inf["drives"]}:
             raise ValueError("Die gewählte Backup-Platte ist nicht mehr da")

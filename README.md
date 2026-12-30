@@ -11,7 +11,7 @@ Ein Dashboard für deinen Linux-PC oder Heimserver. bob läuft im Browser, auch 
 - **Übersicht:** CPU, RAM, Grafikkarte, Netzwerk, Laufwerke mit SMART-Werten
 - **Docker:** Container starten, stoppen, aktualisieren, neue anlegen
 - **Dateien:** Dateimanager mit Suche, Vorschau und Hochladen
-- **Downloads:** JDownloader und SABnzbd steuern, fertige Downloads mit FileBot einsortieren
+- **Downloads:** JDownloader und SABnzbd steuern, fertige Downloads umbenennen und einsortieren
 - **Entdecken:** Filme und Serien suchen und abonnieren (eigener Newznab-Indexer und TMDB-Schlüssel nötig)
 - **Jellyfin:** Status und laufende Streams
 - **Backup:** jede Nacht verschlüsselt sichern (restic), mit Skript zum Wiederherstellen
@@ -19,6 +19,8 @@ Ein Dashboard für deinen Linux-PC oder Heimserver. bob läuft im Browser, auch 
 - **Nachrichten:** aufs Handy über ntfy oder Telegram
 
 Jeden Bereich kannst du ein- und ausschalten.
+
+Zum Einsortieren braucht bob Jellyfin und einen kostenlosen TMDB-Schlüssel (themoviedb.org → Einstellungen → API). Damit erkennt bob Filme und Serien und benennt sie um. Ist ein Titel nicht eindeutig, fragt bob nach. Wer eine FileBot-Lizenz hat, kann sie zusätzlich einspielen, dann erkennt FileBot die Titel.
 
 ## Voraussetzungen
 
